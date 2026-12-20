@@ -1,20 +1,27 @@
-// 画面のファイルを端末に保存し、通信できなくても開けるようにする。
+// 通信できるときは毎回サーバーから最新のファイルを取り、端末にも保存する。
+// 通信できないとき、または3秒以内に応答がないときは、保存したファイルを使う。
 // 公開するたびに VERSION を変える。
-const VERSION = 'comitact-4';
+const VERSION = 'comitact-5';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // ブラウザの HTTP キャッシュを通さずに取る（古い版を保存しないため）
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// 保存済みの版をすぐ返し、裏で最新版を取りに行く（次に開いたときに反映）。
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(caches.open(VERSION).then(async c => {
+  e.respondWith((async () => {
+    const c = await caches.open(VERSION);
+    const net = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    const timeout = new Promise(res => setTimeout(res, 3000));
+    try {
+      const r = await Promise.race([net, timeout]);
+      if (r) return r;
+    } catch {}
     const hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
     return hit || net;
-  }));
+  })());
 });
