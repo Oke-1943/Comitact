@@ -304,6 +304,18 @@ $('#syncBtn').onclick=async()=>{
  catch(e){toast(e.message||String(e))}
 };
 $('#meLogin').onclick=()=>$('#syncBtn').click();
+// 期限切れ（または残り5分未満）なら、次のタップやキー操作のときに自動でログインし直す。
+// ブラウザは操作の直後でないとログイン画面を開かせないので、操作に便乗する。
+let reauthAt=0;
+function autoReauth(e){
+ if(!M.email||!navigator.onLine||syncing||(tok&&tok.exp-Date.now()>300000))return;
+ if(e.target.closest?.('#syncBtn,#meLogin,#acctDlg'))return;
+ if(Date.now()-reauthAt<120000||!window.google?.accounts?.oauth2)return;
+ reauthAt=Date.now();
+ signIn().then(()=>{reauthAt=0;showStat();sync(false)}).catch(()=>{});
+}
+document.addEventListener('click',autoReauth,true);
+document.addEventListener('keydown',autoReauth,true);
 async function api(url,o={},as='json'){
  if(!/^https:/.test(url))url='https://www.googleapis.com/drive/v3/'+url;
  const r=await fetch(url,{...o,headers:{...(o.headers||{}),Authorization:'Bearer '+tok.t}});
@@ -368,10 +380,11 @@ const ad=$('#acctDlg');
 function confirmSwitch(a,b){return new Promise(res=>{$('#acctMsg').textContent=`この端末のデータは ${a} のものだ。${b} に切り替えると、端末内のデータを消して ${b} のドライブから読み込み直す（${a} のドライブにあるデータは消えない）。`;ad.showModal();$('#acctOk').onclick=()=>{ad.close();res(true)};$('#acctNo').onclick=()=>{ad.close();res(false)}})}
 async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');for(const k of['folderId','fileId','lastSync'])await setMeta(k,null);URLS.clear();S.tfs={};derive();render()}
 $('#logout').onclick=async()=>{dd.close();if(tok&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(tok.t,()=>{});tok=null;saveTok();showStat();toast('ログアウトした（データは端末とドライブに残る）')};
-addEventListener('online',()=>{showStat();sync(false)});
+addEventListener('online',()=>{showStat();loadGis().then(initTc).catch(()=>{});sync(false)});
 addEventListener('offline',showStat);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-(M.lastSync||0)>30000)sync(false)});
 setInterval(()=>{if(document.visibilityState==='visible')sync(false)},120000);
+setInterval(()=>{if(!syncing)showStat()},30000);
 
 /* ===== 起動 ===== */
 (async()=>{

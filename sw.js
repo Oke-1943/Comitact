@@ -1,6 +1,6 @@
 // 画面のファイルを端末に保存し、通信できなくても開けるようにする。
 // 公開するたびに VERSION を変える。
-const VERSION = 'comitact-1';
+const VERSION = 'comitact-2';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
