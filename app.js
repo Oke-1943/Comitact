@@ -18,7 +18,7 @@ const DEF = {w:.03, h:.02};
 const S = {days:[], circles:[], settings:{}, day:null, view:'map', filter:'all', q:'', sel:null, edit:null, draft:null, tf:{x:0,y:0,s:1}, W:0, H:0, tfs:{}, loaded:false};
 const vp = $('#vp'), stage = $('#stage'), img = $('#mapImg'), marks = $('#marks');
 let tt; function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
-function arm(btn,fn){if(btn.classList.contains('armed')){fn();return}const t=btn.textContent;btn.classList.add('armed');btn.textContent='もう一度押すと削除';setTimeout(()=>{btn.classList.remove('armed');btn.textContent=t},3000)}
+function arm(btn,fn){if(btn.classList.contains('armed')){fn();return}const t=btn.textContent;btn.classList.add('armed');btn.textContent='もう一度押して削除';setTimeout(()=>{btn.classList.remove('armed');btn.textContent=t},3000)}
 const cmp = (a,b) => (a.place||'\uffff').localeCompare(b.place||'\uffff','ja',{numeric:true}) || (a.name||'').localeCompare(b.name||'','ja');
 const curDay = () => S.days.find(d => d.id === S.day);
 const circle = id => S.circles.find(c => c.id === id);
@@ -121,14 +121,14 @@ function render(){
 function renderDays(){
  $('#days').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<button class="chip" data-day="${esc(d.id)}" aria-pressed="${d.id===S.day}">${esc(d.name||'無題')}<small>${n}</small></button>`}).join('');
 }
-function emptyMap(h,p,btn,act){const me=$('#mapEmpty');me.hidden=false;$('#meH').textContent=h;$('#meP').textContent=p;const b=$('#meBtn');b.hidden=!btn;b.textContent=btn||'';b.dataset.act=act||'';$('#meLogin').hidden=!(act==='days'&&!M.email);img.removeAttribute('src');img.dataset.a='';S.W=0;marks.innerHTML=''}
+function emptyMap(h,p,btn,act){const me=$('#mapEmpty');me.hidden=false;$('#meH').textContent=h;$('#meP').textContent=p;$('#meP').hidden=!p;const b=$('#meBtn');b.hidden=!btn;b.textContent=btn||'';b.dataset.act=act||'';$('#meLogin').hidden=!(act==='days'&&!M.email);img.removeAttribute('src');img.dataset.a='';S.W=0;marks.innerHTML=''}
 function renderMap(){
  const d=curDay();
- if(!S.loaded)return emptyMap('読み込み中','端末に保存したデータを開いている。');
- if(!d)return emptyMap('まず参加日を作る','「1日目」「2日目」のように参加日を作り、それぞれに会場マップの画像を取り込む。サークルは参加日ごとに登録する。Google でログインすると、PC とスマートフォンで同じデータを使える。','参加日を追加','days');
- if(!d.map)return emptyMap((d.name||'この日')+'のマップ','カタログやWebカタログのマップをスクリーンショットや画像で保存し、ここで取り込む。高解像度の画像ほど拡大したときに読みやすい。','マップ画像を取り込む','map');
+ if(!S.loaded)return emptyMap('読み込み中…','');
+ if(!d)return emptyMap('参加日がありません','','参加日を追加','days');
+ if(!d.map)return emptyMap('マップ画像がありません','','マップ画像を選ぶ','map');
  const u=imgURL(d.map);
- if(!u)return emptyMap('マップを準備中',M.email?'この端末にはまだマップ画像がない。同期が終わると表示される。':'マップ画像が見つからない。','','');
+ if(!u)return emptyMap(M.email?'マップを同期しています…':'マップ画像が見つかりません','','','');
  $('#mapEmpty').hidden=true;
  if(img.dataset.a!==d.map){img.dataset.a=d.map;S.W=0;marks.innerHTML='';img.src=u}
  else renderMarks();
@@ -150,15 +150,15 @@ function renderList(){
  $('#filters').innerHTML=FILTERS.map(([k,l])=>`<button data-f="${k}" aria-pressed="${S.filter===k}">${l} ${cnt[k]}</button>`).join('');
  const q=S.q.trim().toLowerCase();
  const rows=all.filter(c=>(S.filter==='all'||(S.filter==='nomk'?!c.mk:(c.status||'none')===S.filter))&&(!q||[c.name,c.place,c.title].join(' ').toLowerCase().includes(q))).sort(cmp);
- $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='sold'?'sold':''}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nm">${esc(c.name)}${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未入力')}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中':!S.day?'参加日がまだない':all.length?'条件に合うサークルはない':'この日のサークルはまだ登録されていない。「＋ 追加」から登録する。'}</li>`;
+ $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='sold'?'sold':''}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nm">${esc(c.name)}${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未登録')}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
 }
 function renderSheet(){
  const c=circle(S.sel);if(!c){closeDetail();return}
  const st=c.status||'none',mu=safe(c.melonUrl),xu=safe(c.xUrl),day=S.days.find(d=>d.id===c.day),iu=imgURL(c.img);
- $('#sheetBody').innerHTML=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未入力')} · ${esc(day?.name||'')}</p>${c.title?`<p style="margin:0 0 6px;font-weight:600">${esc(c.title)}</p>`:''}${iu?`<img src="${esc(iu)}" alt="${esc(c.name)}の画像">`:c.img?'<p class="meta">画像は同期後に表示される</p>':''}
+ $('#sheetBody').innerHTML=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未登録')} · ${esc(day?.name||'')}</p>${c.title?`<p style="margin:0 0 6px;font-weight:600">${esc(c.title)}</p>`:''}${iu?`<img src="${esc(iu)}" alt="${esc(c.name)}の画像">`:c.img?'<p class="meta">画像を同期しています…</p>':''}
  <div class="seg">${['none','got','sold'].map(k=>`<button class="${k}" data-st="${k}" aria-pressed="${st===k}">${ST[k]}</button>`).join('')}</div>
- <div class="row">${c.melon?(mu?`<a class="btn" href="${esc(mu)}" target="_blank" rel="noopener">メロンブックス</a>`:'<span class="btn" style="cursor:default">メロン委託あり（リンク未登録）</span>'):'<span class="btn" style="cursor:default;color:var(--mute)">メロン委託なし</span>'}${xu?`<a class="btn" href="${esc(xu)}" target="_blank" rel="noopener">X</a>`:''}</div>
- <div class="row"><button class="btn" data-act="edit">編集</button><button class="btn" data-act="place">${c.mk?'位置・サイズを直す':'マップに置く'}</button>${c.mk?'<button class="btn" data-act="show">マップで見る</button>':''}<button class="btn warn" data-act="del">削除</button></div>`;
+ <div class="row">${c.melon?(mu?`<a class="btn" href="${esc(mu)}" target="_blank" rel="noopener">メロンブックス</a>`:'<span class="btn" style="cursor:default">メロンブックス委託あり</span>'):'<span class="btn" style="cursor:default;color:var(--mute)">メロンブックス委託なし</span>'}${xu?`<a class="btn" href="${esc(xu)}" target="_blank" rel="noopener">X</a>`:''}</div>
+ <div class="row"><button class="btn" data-act="edit">編集</button><button class="btn" data-act="place">${c.mk?'マーカーを調整':'マップに配置'}</button>${c.mk?'<button class="btn" data-act="show">マップで表示</button>':''}<button class="btn warn" data-act="del">削除</button></div>`;
 }
 function openDetail(id){S.sel=id;renderSheet();$('#sheet').classList.add('open');renderMarks();const c=circle(id);if(c?.mk&&S.W&&c.day===S.day&&!matchMedia('(min-width:900px)').matches){const r=vp.getBoundingClientRect(),cy=(c.mk.y+c.mk.h/2)*S.H*S.tf.s+S.tf.y,cx=(c.mk.x+c.mk.w/2)*S.W*S.tf.s+S.tf.x;if(cy>r.height*.3){S.tf={...S.tf,y:S.tf.y-(cy-r.height*.2),x:S.tf.x+(r.width/2-cx)};applyTf()}}}
 function closeDetail(){if(!S.sel)return;S.sel=null;$('#sheet').classList.remove('open');renderMarks()}
@@ -170,16 +170,16 @@ function startPlace(c){
  if(S.day!==c.day)S.day=c.day;S.view='map';render();placeMsg();$('#placeBar').classList.add('on');
  if(S.draft)focusMk(S.draft);
 }
-function placeMsg(){$('#placeMsg').textContent=S.draft?`「${S.edit.name}」: 中をドラッグで移動、青い丸でサイズ調整。別の場所をタップするとそこへ移る。`:`「${S.edit.name}」のブースをタップしてマーカーを置く。`;$('#pDel').hidden=!S.draft}
+function placeMsg(){$('#placeMsg').textContent=S.draft?`${S.edit.name}：ドラッグで移動、青い丸でサイズ変更`:`${S.edit.name}：ブースをタップ`;$('#pDel').hidden=!S.draft}
 function endPlace(){S.edit=null;S.draft=null;$('#placeBar').classList.remove('on');renderMarks()}
 $('#pCancel').onclick=endPlace;
 $('#pDel').onclick=()=>{const id=S.edit.id;endPlace();patchRec(id,{mk:null})};
 $('#pOk').onclick=async()=>{
- if(!S.draft){toast('ブースをタップしてマーカーを置いてほしい');return}
+ if(!S.draft){toast('ブースをタップしてください');return}
  const id=S.edit.id,r6=v=>+v.toFixed(6),mk={x:r6(S.draft.x),y:r6(S.draft.y),w:r6(S.draft.w),h:r6(S.draft.h)},sz=S.settings.size;
  endPlace();await patchRec(id,{mk});
  if(!sz||sz.w!==mk.w||sz.h!==mk.h)await saveSettings({size:{w:mk.w,h:mk.h}});
- toast('マーカーを保存した');
+ toast('マーカーを保存しました');
 };
 document.addEventListener('click',e=>{
  const day=e.target.closest('[data-day]');if(day){S.day=day.dataset.day;closeDetail();if(S.edit&&S.edit.day!==S.day)endPlace();remember();render();return}
@@ -193,7 +193,7 @@ document.addEventListener('click',e=>{
  else if(act==='edit')openForm(c);
  else if(act==='place')startPlace(c);
  else if(act==='show'){S.view='map';render();if(S.W)focusMk(c.mk);else S.pendingFocus=c.id}
- else if(act==='del')arm(a,()=>{closeDetail();delRec(c.id);toast('削除した')});
+ else if(act==='del')arm(a,()=>{closeDetail();delRec(c.id);toast('削除しました')});
 });
 $('#sheetX').onclick=closeDetail;
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.edit)endPlace();else closeDetail()}});
@@ -205,7 +205,7 @@ $('#q').addEventListener('input',e=>{S.q=e.target.value;renderList()});
 const fd=$('#formDlg');let editing=null,pickedFile=null;
 $('#colors').innerHTML=COLORS.map((c,i)=>`<label><input type="radio" name="color" value="${c}" aria-label="${CNAMES[i]}"><span style="--c:${c}"></span></label>`).join('');
 function openForm(c){
- if(!S.days.length){toast('先に参加日を作ってほしい');openDays();return}
+ if(!S.days.length){toast('先に参加日を追加してください');openDays();return}
  editing=c||null;pickedFile=null;closeDetail();
  const v=c||{day:S.day,color:S.settings.lastColor||COLORS[0]};
  $('#formH').textContent=c?'サークルを編集':'サークルを追加';
@@ -221,9 +221,9 @@ $('#f-melonUrl').addEventListener('input',e=>{if(e.target.value.trim())$('#f-mel
 $('#fCancel').onclick=()=>fd.close();
 $('#form').addEventListener('submit',async e=>{
  e.preventDefault();const mode=e.submitter?.value||'save';
- const name=$('#f-name').value.trim();if(!name){toast('サークル名を入れてほしい');$('#f-name').focus();return}
+ const name=$('#f-name').value.trim();if(!name){toast('サークル名を入力してください');$('#f-name').focus();return}
  const data={name,place:$('#f-place').value.trim(),title:$('#f-title').value.trim(),melon:$('#f-melon').checked,melonUrl:normU($('#f-melonUrl').value),xUrl:normX($('#f-x').value),day:$('#f-day').value,color:(document.querySelector('[name=color]:checked')||{}).value||COLORS[0]};
- for(const k of['melonUrl','xUrl'])if(data[k]&&!safe(data[k])){toast((k==='xUrl'?'X':'メロンブックス')+'のリンクは https:// で始まるURLにしてほしい');return}
+ for(const k of['melonUrl','xUrl'])if(data[k]&&!safe(data[k])){toast((k==='xUrl'?'X':'メロンブックス')+'の URL は https:// で始めてください');return}
  const btns=[$('#fSave'),$('#fPlace')];btns.forEach(b=>b.disabled=true);
  try{
   const old=editing;
@@ -234,10 +234,10 @@ $('#form').addEventListener('submit',async e=>{
   else rec={id:uid('c'),kind:'circle',status:'none',mk:null,img:data.img||null,created:Date.now(),...data};
   await saveRec(rec);
   if(data.color!==S.settings.lastColor)await saveSettings({lastColor:data.color});
-  fd.close();toast('保存した');
+  fd.close();toast('保存しました');
   if(mode==='place')startPlace(rec);
   else if(S.view==='map'||matchMedia('(min-width:900px)').matches)openDetail(rec.id);
- }catch(err){toast('保存できなかった: '+(err?.message||err))}
+ }catch(err){toast('保存できませんでした：'+(err?.message||err))}
  finally{btns.forEach(b=>b.disabled=false)}
 });
 $('#addTop').onclick=$('#addBot').onclick=()=>openForm(null);
@@ -246,7 +246,7 @@ $('#addTop').onclick=$('#addBot').onclick=()=>openForm(null);
 const dd=$('#dayDlg');
 function openDays(){renderDayList();dd.showModal()}
 function renderDayList(){
- $('#dayList').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<li data-d="${esc(d.id)}"><div class="r"><input type="text" value="${esc(d.name||'')}" aria-label="参加日の名前" data-rename></div><div class="r"><label class="btn fl">${d.map?'マップを差し替え':'マップ画像を取り込む'}<input type="file" accept="image/*" data-map></label><span style="color:var(--mute);font-size:14px">${n}件</span><button class="btn warn" data-deld style="margin-left:auto">削除</button></div></li>`}).join('')||'<li class="empty" style="border:0">参加日はまだない。下で追加する。</li>';
+ $('#dayList').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<li data-d="${esc(d.id)}"><div class="r"><input type="text" value="${esc(d.name||'')}" aria-label="参加日の名前" data-rename></div><div class="r"><label class="btn fl">${d.map?'マップを変更':'マップ画像を選ぶ'}<input type="file" accept="image/*" data-map></label><span style="color:var(--mute);font-size:14px">${n}件</span><button class="btn warn" data-deld style="margin-left:auto">削除</button></div></li>`}).join('')||'<li class="empty" style="border:0">参加日がありません</li>';
 }
 $('#dayList').addEventListener('change',e=>{
  const li=e.target.closest('[data-d]');if(!li)return;const id=li.dataset.d;
@@ -255,7 +255,7 @@ $('#dayList').addEventListener('change',e=>{
 });
 $('#dayList').addEventListener('click',e=>{
  const b=e.target.closest('[data-deld]');if(!b)return;const id=b.closest('[data-d]').dataset.d;
- arm(b,async()=>{for(const c of S.circles.filter(c=>c.day===id))await delRec(c.id);await delRec(id);delete S.tfs[id];renderDayList();toast('参加日を削除した')});
+ arm(b,async()=>{for(const c of S.circles.filter(c=>c.day===id))await delRec(c.id);await delRec(id);delete S.tfs[id];renderDayList();toast('参加日を削除しました')});
 });
 $('#dayAdd').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('#d-new').value.trim()||`${S.days.length+1}日目`;
@@ -266,9 +266,9 @@ $('#dayClose').onclick=()=>dd.close();
 $('#dayBtn').onclick=openDays;
 function pickMap(dayId){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>i.files[0]&&setMap(dayId,i.files[0]);i.click()}
 async function setMap(dayId,file){
- toast('マップを取り込み中…');
- try{const id=await addImage(file,6000,.9);delete S.tfs[dayId];await patchRec(dayId,{map:id});toast('マップを取り込んだ');if(dd.open)renderDayList()}
- catch(err){toast('取り込めなかった: '+(err?.message||err))}
+ toast('マップを読み込み中…');
+ try{const id=await addImage(file,6000,.9);delete S.tfs[dayId];await patchRec(dayId,{map:id});toast('マップを登録しました');if(dd.open)renderDayList()}
+ catch(err){toast('読み込めませんでした：'+(err?.message||err))}
 }
 
 /* ===== Google ドライブ同期 ===== */
@@ -283,23 +283,23 @@ function showStat(){
  if(!navigator.onLine)return setStat('オフライン','off');
  if(!tokOk())return setStat('再ログイン','warn');
  if(S.syncErr)return setStat('同期エラー','err');
- setStat(M.lastSync?'同期 '+new Date(M.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'同期','ok');
+ setStat(M.lastSync?'同期済み '+new Date(M.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'同期','ok');
 }
-function loadGis(){return window.google?.accounts?.oauth2?Promise.resolve():new Promise((res,rej)=>{if(!navigator.onLine)return rej(new Error('オフラインではログインできない'));const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('Google のログイン部品を読み込めない'));document.head.append(s)})}
+function loadGis(){return window.google?.accounts?.oauth2?Promise.resolve():new Promise((res,rej)=>{if(!navigator.onLine)return rej(new Error('オフラインのためログインできません'));const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('Google ログインを読み込めませんでした'));document.head.append(s)})}
 function initTc(){if(tc||!window.google?.accounts?.oauth2)return;tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:()=>{}})}
 function signIn(){
  // クリックの直後に呼ぶ（ポップアップが止められないように）
  return new Promise((res,rej)=>{
-  initTc();if(!tc)return rej(new Error('Google のログイン部品を読み込めていない'));
+  initTc();if(!tc)return rej(new Error('Google ログインを読み込めませんでした'));
   tc.callback=r=>{if(r.error)return rej(new Error(r.error_description||r.error));tok={t:r.access_token,exp:Date.now()+(+r.expires_in-120)*1000};saveTok();res()};
-  tc.error_callback=e=>rej(new Error(e?.type==='popup_closed'?'ログインが閉じられた':e?.message||'ログインできなかった'));
+  tc.error_callback=e=>rej(new Error(e?.type==='popup_closed'?'ログインがキャンセルされました':e?.message||'ログインできませんでした'));
   tc.requestAccessToken({prompt:M.email?'':'consent',login_hint:M.email||undefined});
  });
 }
 $('#syncBtn').onclick=async()=>{
  if(syncing)return;
  if(tokOk()){sync(true);return}
- try{if(!window.google?.accounts?.oauth2){await loadGis();toast('もう一度押すとログイン画面が開く');return}
+ try{if(!window.google?.accounts?.oauth2){await loadGis();toast('もう一度押してログインしてください');return}
   await signIn();sync(true)}
  catch(e){toast(e.message||String(e))}
 };
@@ -319,8 +319,8 @@ document.addEventListener('keydown',autoReauth,true);
 async function api(url,o={},as='json'){
  if(!/^https:/.test(url))url='https://www.googleapis.com/drive/v3/'+url;
  const r=await fetch(url,{...o,headers:{...(o.headers||{}),Authorization:'Bearer '+tok.t}});
- if(r.status===401){tok=null;saveTok();const e=new Error('ログインの有効期限が切れた');e.auth=1;throw e}
- if(!r.ok){const e=new Error('Google ドライブ '+r.status+' '+(await r.text()).slice(0,160));e.status=r.status;throw e}
+ if(r.status===401){tok=null;saveTok();const e=new Error('ログインの有効期限が切れました');e.auth=1;throw e}
+ if(!r.ok){const detail=(await r.text()).slice(0,300);console.error('Drive',r.status,detail);const e=new Error('Google ドライブのエラー（'+r.status+'）');e.status=r.status;throw e}
  if(as==='blob')return r.blob();if(as==='text')return r.text();return r.status===204?null:r.json();
 }
 const q=s=>encodeURIComponent(s);
@@ -330,14 +330,14 @@ function queueSync(){clearTimeout(qt);if(M.email)qt=setTimeout(()=>sync(false),2
 async function sync(manual){
  if(!M.email&&!manual)return;
  if(syncing){again=true;return}
- if(!navigator.onLine){showStat();if(manual)toast('オフラインなので、データは端末に保存してある');return}
- if(!tokOk()){showStat();if(manual)toast('ログインし直すと同期できる');return}
+ if(!navigator.onLine){showStat();if(manual)toast('オフラインです。変更はこの端末に保存されています');return}
+ if(!tokOk()){showStat();if(manual)toast('再ログインしてください');return}
  syncing=true;showStat();
  try{
   await syncOnce();S.syncErr=null;
  }catch(e){
   if(e.status===404){await setMeta('folderId',null);await setMeta('fileId',null)}
-  S.syncErr=e;if(manual||!e.auth)toast((e.auth?'':'同期できなかった: ')+e.message);
+  S.syncErr=e;if(manual||!e.auth)toast((e.auth?'':'同期できませんでした：')+e.message);
  }
  syncing=false;showStat();
  if(again){again=false;sync(false)}
@@ -345,7 +345,7 @@ async function sync(manual){
 async function syncOnce(){
  // 1. アカウントの確認
  const me=(await api('about?fields=user(emailAddress)')).user.emailAddress;
- if(M.email&&M.email!==me){if(!await confirmSwitch(M.email,me))throw new Error('アカウントの切り替えを取り消した');await resetLocal()}
+ if(M.email&&M.email!==me){if(!await confirmSwitch(M.email,me))throw new Error('アカウントの切り替えをキャンセルしました');await resetLocal()}
  if(M.email!==me)await setMeta('email',me);
  // 2. フォルダとデータファイル
  if(!M.folderId)await setMeta('folderId',await findFile(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`)||(await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FOLDER,mimeType:'application/vnd.google-apps.folder'})})).id);
@@ -377,9 +377,9 @@ async function syncOnce(){
  if(pulled){derive();render()}
 }
 const ad=$('#acctDlg');
-function confirmSwitch(a,b){return new Promise(res=>{$('#acctMsg').textContent=`この端末のデータは ${a} のものだ。${b} に切り替えると、端末内のデータを消して ${b} のドライブから読み込み直す（${a} のドライブにあるデータは消えない）。`;ad.showModal();$('#acctOk').onclick=()=>{ad.close();res(true)};$('#acctNo').onclick=()=>{ad.close();res(false)}})}
+function confirmSwitch(a,b){return new Promise(res=>{$('#acctMsg').textContent=`この端末には ${a} のデータがあります。${b} に切り替えると、この端末のデータを消して ${b} のデータを読み込みます。${a} のドライブのデータは残ります。`;ad.showModal();$('#acctOk').onclick=()=>{ad.close();res(true)};$('#acctNo').onclick=()=>{ad.close();res(false)}})}
 async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');for(const k of['folderId','fileId','lastSync'])await setMeta(k,null);URLS.clear();S.tfs={};derive();render()}
-$('#logout').onclick=async()=>{dd.close();if(tok&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(tok.t,()=>{});tok=null;saveTok();showStat();toast('ログアウトした（データは端末とドライブに残る）')};
+$('#logout').onclick=async()=>{dd.close();if(tok&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(tok.t,()=>{});tok=null;saveTok();showStat();toast('ログアウトしました')};
 addEventListener('online',()=>{showStat();loadGis().then(initTc).catch(()=>{});sync(false)});
 addEventListener('offline',showStat);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-(M.lastSync||0)>30000)sync(false)});
@@ -390,7 +390,7 @@ setInterval(()=>{if(!syncing)showStat()},30000);
 (async()=>{
  try{const v=JSON.parse(localStorage.getItem('comitact.view')||'{}');S.day=v.day||null;S.view=v.view||'map'}catch{}
  render();
- try{idb=await openDb()}catch(e){emptyMap('保存領域を開けない','このブラウザでは端末内にデータを保存できない。シークレットモードでないか確認してほしい。');return}
+ try{idb=await openDb()}catch(e){emptyMap('データを保存できません','');return}
  for(const m of await iall('meta'))M[m.k]=m.v;
  for(const r of await iall('recs'))R.set(r.id,r);
  derive();S.loaded=true;render();showStat();
