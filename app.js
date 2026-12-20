@@ -397,6 +397,11 @@ setInterval(()=>{if(!syncing)showStat()},30000);
  navigator.storage?.persist?.().catch(()=>{});
  if(M.email&&navigator.onLine){loadGis().then(initTc).catch(()=>{});sync(false)}
  else if(navigator.onLine)loadGis().then(initTc).catch(()=>{});
- if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker'in navigator&&location.protocol==='https:'){
+  // 新しい版を受け取ったら読み込み直す（入力中のダイアログがあるときは次回に回す）
+  const had=!!navigator.serviceWorker.controller;let done=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!done&&!document.querySelector('dialog[open]')&&!S.edit){done=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+ }
 })();
 }
