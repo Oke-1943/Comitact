@@ -1,0 +1,389 @@
+'use strict';
+{
+/* ===== 設定 ===== */
+const CLIENT_ID = '224599543581-r3jf5bpfse5ov5sb50485dcmeskgu3m6.apps.googleusercontent.com';
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const FOLDER = 'Comitact';
+const DATAFILE = 'comitact-data.json';
+
+/* ===== 小道具 ===== */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safe = u => /^https:\/\/[^\s]+$/i.test(u || '') ? u : '';
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const COLORS = ['#ffe600','#ff6fae','#4fd1ff','#6ee87a','#ffa53d','#b48cff'];
+const CNAMES = ['イエロー','ピンク','ブルー','グリーン','オレンジ','パープル'];
+const ST = {none:'未チェック', got:'確保', sold:'完売'};
+const DEF = {w:.03, h:.02};
+const S = {days:[], circles:[], settings:{}, day:null, view:'map', filter:'all', q:'', sel:null, edit:null, draft:null, tf:{x:0,y:0,s:1}, W:0, H:0, tfs:{}, loaded:false};
+const vp = $('#vp'), stage = $('#stage'), img = $('#mapImg'), marks = $('#marks');
+let tt; function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+function arm(btn,fn){if(btn.classList.contains('armed')){fn();return}const t=btn.textContent;btn.classList.add('armed');btn.textContent='もう一度押すと削除';setTimeout(()=>{btn.classList.remove('armed');btn.textContent=t},3000)}
+const cmp = (a,b) => (a.place||'\uffff').localeCompare(b.place||'\uffff','ja',{numeric:true}) || (a.name||'').localeCompare(b.name||'','ja');
+const curDay = () => S.days.find(d => d.id === S.day);
+const circle = id => S.circles.find(c => c.id === id);
+function normX(v){v=v.trim();if(!v)return'';if(/^@?[A-Za-z0-9_]{1,15}$/.test(v))return'https://x.com/'+v.replace(/^@/,'');if(/^(www\.)?(x|twitter)\.com\//i.test(v))return'https://'+v;return v}
+function normU(v){v=v.trim();if(/^www\./i.test(v))return'https://'+v;return v}
+function remember(){try{localStorage.setItem('comitact.view',JSON.stringify({day:S.day,view:S.view}))}catch{}}
+
+/* ===== IndexedDB（端末内の保存） ===== */
+let idb;
+function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open('comitact',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('recs',{keyPath:'id'});d.createObjectStore('imgs',{keyPath:'id'});d.createObjectStore('meta',{keyPath:'k'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function tx(store,mode,fn){return new Promise((res,rej)=>{const t=idb.transaction(store,mode),s=t.objectStore(store);const out=fn(s);t.oncomplete=()=>res(out&&'result'in out?out.result:out);t.onerror=()=>rej(t.error)})}
+const iget=(st,k)=>tx(st,'readonly',s=>s.get(k));
+const iall=st=>tx(st,'readonly',s=>s.getAll());
+const iput=(st,v)=>tx(st,'readwrite',s=>{s.put(v)});
+const idel=(st,k)=>tx(st,'readwrite',s=>{s.delete(k)});
+const iclear=st=>tx(st,'readwrite',s=>{s.clear()});
+const M={}; // meta
+async function setMeta(k,v){M[k]=v;await iput('meta',{k,v})}
+
+/* ===== レコード ===== */
+const R=new Map(); // id -> rec（削除済みも保持）
+function derive(){
+ const live=[...R.values()].filter(r=>!r.del);
+ S.days=live.filter(r=>r.kind==='day').sort((a,b)=>(a.order||0)-(b.order||0));
+ S.circles=live.filter(r=>r.kind==='circle');
+ const st=R.get('settings');S.settings=st&&!st.del?st:{};
+}
+async function saveRec(rec){rec.u=Date.now();R.set(rec.id,rec);await iput('recs',rec);derive();render();queueSync()}
+async function patchRec(id,p){const r=R.get(id);if(!r||r.del)return;await saveRec({...r,...p})}
+async function delRec(id){const r=R.get(id);if(!r)return;await saveRec({id,kind:r.kind,del:true})}
+async function saveSettings(p){await saveRec({...(R.get('settings')||{}),id:'settings',kind:'settings',...p,del:undefined})}
+
+/* ===== 画像 ===== */
+const URLS=new Map(),LOADING=new Set();
+async function shrink(file,max,q){
+ try{const bm=await createImageBitmap(file);const k=Math.min(1,max/Math.max(bm.width,bm.height));
+  if(k===1&&file.size<3e6&&/jpe?g|png|webp/.test(file.type))return file;
+  const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+  c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',q));return b||file}catch{return file}}
+async function addImage(file,max,q){const blob=await shrink(file,max,q),id=uid('i');await iput('imgs',{id,blob,driveId:null});return id}
+function imgURL(id){
+ if(!id)return'';if(URLS.has(id))return URLS.get(id);
+ if(!LOADING.has(id)){LOADING.add(id);iget('imgs',id).then(r=>{LOADING.delete(id);if(r?.blob){URLS.set(id,URL.createObjectURL(r.blob));render()}})}
+ return'';
+}
+
+/* ===== 地図の座標変換 ===== */
+function applyTf(){const{x,y,s}=S.tf;stage.style.transform=`translate(${x}px,${y}px) scale(${s})`;stage.style.setProperty('--k',1/s);if(S.day)S.tfs[S.day]={...S.tf}}
+function fitS(){const r=vp.getBoundingClientRect();return Math.min(r.width/S.W,r.height/S.H)||1}
+function fit(){if(!S.W)return;const r=vp.getBoundingClientRect(),s=fitS();S.tf={s,x:(r.width-S.W*s)/2,y:(r.height-S.H*s)/2};applyTf()}
+const clampS=s=>Math.max(fitS()*.5,Math.min(s,Math.max(6,fitS()*40)));
+function zoomAt(f,cx,cy){const r=vp.getBoundingClientRect();if(cx==null){cx=r.left+r.width/2;cy=r.top+r.height/2}const s=clampS(S.tf.s*f),px=(cx-r.left-S.tf.x)/S.tf.s,py=(cy-r.top-S.tf.y)/S.tf.s;S.tf={s,x:cx-r.left-px*s,y:cy-r.top-py*s};applyTf()}
+function focusMk(m){if(!S.W||!m)return;const r=vp.getBoundingClientRect();let s=Math.min(r.width/(m.w*S.W*10),r.height/(m.h*S.H*10));s=clampS(Math.max(s,fitS()));const cx=(m.x+m.w/2)*S.W,cy=(m.y+m.h/2)*S.H;S.tf={s,x:r.width/2-cx*s,y:r.height*.38-cy*s};applyTf()}
+function toImg(cx,cy){const r=vp.getBoundingClientRect();return{x:(cx-r.left-S.tf.x)/S.tf.s/S.W,y:(cy-r.top-S.tf.y)/S.tf.s/S.H}}
+
+/* ===== 指・マウス操作 ===== */
+const P=new Map();let g=null;
+vp.addEventListener('pointerdown',e=>{
+ if(!S.W)return;vp.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(P.size===1){
+  const h=e.target.closest('[data-h]'),m=e.target.closest('.mk');
+  if(S.edit&&S.draft&&m&&m.dataset.id===S.edit.id)g={t:h?h.dataset.h:'mv',sx:e.clientX,sy:e.clientY,m0:{...S.draft},moved:false};
+  else g={t:'pan',sx:e.clientX,sy:e.clientY,tf0:{...S.tf},moved:false,target:m?.dataset.id};
+ }else if(P.size===2){const[a,b]=[...P.values()];g={t:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,c0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},tf0:{...S.tf},moved:true}}
+});
+vp.addEventListener('pointermove',e=>{
+ if(!P.has(e.pointerId)||!g)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(g.t==='pinch'&&P.size>=2){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y),c={x:(a.x+b.x)/2,y:(a.y+b.y)/2},r=vp.getBoundingClientRect(),s=clampS(g.tf0.s*d/g.d0),px=(g.c0.x-r.left-g.tf0.x)/g.tf0.s,py=(g.c0.y-r.top-g.tf0.y)/g.tf0.s;S.tf={s,x:c.x-r.left-px*s,y:c.y-r.top-py*s};applyTf();return}
+ const dx=e.clientX-g.sx,dy=e.clientY-g.sy;if(Math.hypot(dx,dy)>6)g.moved=true;if(!g.moved)return;
+ if(g.t==='pan'){S.tf={...g.tf0,x:g.tf0.x+dx,y:g.tf0.y+dy};applyTf();return}
+ const fx=dx/S.tf.s/S.W,fy=dy/S.tf.s/S.H,m=g.m0,min=4/S.W,minh=4/S.H;
+ if(g.t==='mv')S.draft={...m,x:m.x+fx,y:m.y+fy};
+ else if(g.t==='se')S.draft={...m,w:Math.max(min,m.w+fx),h:Math.max(minh,m.h+fy)};
+ else if(g.t==='nw'){const w=Math.max(min,m.w-fx),h=Math.max(minh,m.h-fy);S.draft={x:m.x+m.w-w,y:m.y+m.h-h,w,h}}
+ drawDraft();
+});
+function endPtr(e){
+ if(!P.has(e.pointerId))return;P.delete(e.pointerId);
+ if(g&&g.t==='pinch'){if(P.size===1){const[p]=[...P.values()];g={t:'pan',sx:p.x,sy:p.y,tf0:{...S.tf},moved:true}}else g=null;return}
+ if(P.size)return;const G=g;g=null;if(!G||e.type==='pointercancel')return;
+ if(G.t==='pan'&&!G.moved){
+  if(S.edit){const p=toImg(e.clientX,e.clientY),sz=S.draft||S.settings.size||DEF;S.draft={w:sz.w,h:sz.h,x:p.x-sz.w/2,y:p.y-sz.h/2};renderMarks();placeMsg()}
+  else if(G.target)openDetail(G.target);
+  else closeDetail();
+ }
+}
+vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
+vp.addEventListener('wheel',e=>{if(!S.W)return;e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+$('#zIn').onclick=()=>zoomAt(1.5);$('#zOut').onclick=()=>zoomAt(1/1.5);$('#zFit').onclick=fit;
+const vpObs=new ResizeObserver(()=>{if(S.W&&!S.tfs[S.day])fit()});vpObs.observe(vp);
+
+/* ===== 描画 ===== */
+function render(){
+ if(S.loaded&&!S.days.find(d=>d.id===S.day))S.day=S.days[0]?.id||null;
+ document.body.dataset.view=S.view;
+ $('#tMap').setAttribute('aria-pressed',S.view==='map');$('#tList').setAttribute('aria-pressed',S.view==='list');
+ renderDays();renderMap();renderList();if(S.sel)renderSheet();
+}
+function renderDays(){
+ $('#days').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<button class="chip" data-day="${esc(d.id)}" aria-pressed="${d.id===S.day}">${esc(d.name||'無題')}<small>${n}</small></button>`}).join('');
+}
+function emptyMap(h,p,btn,act){const me=$('#mapEmpty');me.hidden=false;$('#meH').textContent=h;$('#meP').textContent=p;const b=$('#meBtn');b.hidden=!btn;b.textContent=btn||'';b.dataset.act=act||'';$('#meLogin').hidden=!(act==='days'&&!M.email);img.removeAttribute('src');img.dataset.a='';S.W=0;marks.innerHTML=''}
+function renderMap(){
+ const d=curDay();
+ if(!S.loaded)return emptyMap('読み込み中','端末に保存したデータを開いている。');
+ if(!d)return emptyMap('まず参加日を作る','「1日目」「2日目」のように参加日を作り、それぞれに会場マップの画像を取り込む。サークルは参加日ごとに登録する。Google でログインすると、PC とスマートフォンで同じデータを使える。','参加日を追加','days');
+ if(!d.map)return emptyMap((d.name||'この日')+'のマップ','カタログやWebカタログのマップをスクリーンショットや画像で保存し、ここで取り込む。高解像度の画像ほど拡大したときに読みやすい。','マップ画像を取り込む','map');
+ const u=imgURL(d.map);
+ if(!u)return emptyMap('マップを準備中',M.email?'この端末にはまだマップ画像がない。同期が終わると表示される。':'マップ画像が見つからない。','','');
+ $('#mapEmpty').hidden=true;
+ if(img.dataset.a!==d.map){img.dataset.a=d.map;S.W=0;marks.innerHTML='';img.src=u}
+ else renderMarks();
+}
+img.onload=()=>{S.W=img.naturalWidth;S.H=img.naturalHeight;stage.style.width=S.W+'px';stage.style.height=S.H+'px';const t=S.tfs[S.day];if(t){S.tf={...t};applyTf()}else fit();renderMarks();if(S.pendingFocus){const c=circle(S.pendingFocus);S.pendingFocus=null;if(c?.mk)focusMk(c.mk)}if(S.edit&&S.draft)focusMk(S.draft)};
+function mkHtml(c,m,ed){const w=m.w*S.W,h=m.h*S.H;return`<div class="mk ${ed?'none ed':esc(c.status||'none')}${S.sel===c.id&&!ed?' sel':''}" data-id="${esc(c.id)}" style="left:${m.x*S.W}px;top:${m.y*S.H}px;width:${w}px;height:${h}px;--c:${esc(c.color||COLORS[0])};font-size:${Math.max(4,Math.min(w,h)*.75)}px" title="${esc(c.name)}">${ed?'<i data-h="nw"></i><i data-h="se"></i>':''}</div>`}
+function renderMarks(){
+ if(!S.W){marks.innerHTML='';return}
+ let h='';for(const c of S.circles){if(c.day!==S.day||(S.edit&&S.edit.id===c.id)||!c.mk)continue;h+=mkHtml(c,c.mk,false)}
+ if(S.edit&&S.draft&&S.edit.day===S.day)h+=mkHtml(S.edit,S.draft,true);
+ marks.innerHTML=h;
+}
+function drawDraft(){const el=marks.querySelector('.mk.ed');if(!el){renderMarks();return}const m=S.draft,w=m.w*S.W,h=m.h*S.H;Object.assign(el.style,{left:m.x*S.W+'px',top:m.y*S.H+'px',width:w+'px',height:h+'px',fontSize:Math.max(4,Math.min(w,h)*.75)+'px'})}
+
+const FILTERS=[['all','すべて'],['none','未チェック'],['got','確保'],['sold','完売'],['nomk','未配置']];
+function renderList(){
+ const all=S.circles.filter(c=>c.day===S.day),cnt={all:all.length,none:0,got:0,sold:0,nomk:0};
+ for(const c of all){cnt[c.status||'none']++;if(!c.mk)cnt.nomk++}
+ $('#filters').innerHTML=FILTERS.map(([k,l])=>`<button data-f="${k}" aria-pressed="${S.filter===k}">${l} ${cnt[k]}</button>`).join('');
+ const q=S.q.trim().toLowerCase();
+ const rows=all.filter(c=>(S.filter==='all'||(S.filter==='nomk'?!c.mk:(c.status||'none')===S.filter))&&(!q||[c.name,c.place,c.title].join(' ').toLowerCase().includes(q))).sort(cmp);
+ $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='sold'?'sold':''}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nm">${esc(c.name)}${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未入力')}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中':!S.day?'参加日がまだない':all.length?'条件に合うサークルはない':'この日のサークルはまだ登録されていない。「＋ 追加」から登録する。'}</li>`;
+}
+function renderSheet(){
+ const c=circle(S.sel);if(!c){closeDetail();return}
+ const st=c.status||'none',mu=safe(c.melonUrl),xu=safe(c.xUrl),day=S.days.find(d=>d.id===c.day),iu=imgURL(c.img);
+ $('#sheetBody').innerHTML=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未入力')} · ${esc(day?.name||'')}</p>${c.title?`<p style="margin:0 0 6px;font-weight:600">${esc(c.title)}</p>`:''}${iu?`<img src="${esc(iu)}" alt="${esc(c.name)}の画像">`:c.img?'<p class="meta">画像は同期後に表示される</p>':''}
+ <div class="seg">${['none','got','sold'].map(k=>`<button class="${k}" data-st="${k}" aria-pressed="${st===k}">${ST[k]}</button>`).join('')}</div>
+ <div class="row">${c.melon?(mu?`<a class="btn" href="${esc(mu)}" target="_blank" rel="noopener">メロンブックス</a>`:'<span class="btn" style="cursor:default">メロン委託あり（リンク未登録）</span>'):'<span class="btn" style="cursor:default;color:var(--mute)">メロン委託なし</span>'}${xu?`<a class="btn" href="${esc(xu)}" target="_blank" rel="noopener">X</a>`:''}</div>
+ <div class="row"><button class="btn" data-act="edit">編集</button><button class="btn" data-act="place">${c.mk?'位置・サイズを直す':'マップに置く'}</button>${c.mk?'<button class="btn" data-act="show">マップで見る</button>':''}<button class="btn warn" data-act="del">削除</button></div>`;
+}
+function openDetail(id){S.sel=id;renderSheet();$('#sheet').classList.add('open');renderMarks();const c=circle(id);if(c?.mk&&S.W&&c.day===S.day&&!matchMedia('(min-width:900px)').matches){const r=vp.getBoundingClientRect(),cy=(c.mk.y+c.mk.h/2)*S.H*S.tf.s+S.tf.y,cx=(c.mk.x+c.mk.w/2)*S.W*S.tf.s+S.tf.x;if(cy>r.height*.3){S.tf={...S.tf,y:S.tf.y-(cy-r.height*.2),x:S.tf.x+(r.width/2-cx)};applyTf()}}}
+function closeDetail(){if(!S.sel)return;S.sel=null;$('#sheet').classList.remove('open');renderMarks()}
+
+/* ===== 操作 ===== */
+function setStatus(id,st){const c=circle(id);if(!c)return;const v=(c.status||'none')===st&&st!=='none'?'none':st;patchRec(id,{status:v})}
+function startPlace(c){
+ closeDetail();S.edit={id:c.id,day:c.day,name:c.name,color:c.color,status:c.status};S.draft=c.mk?{...c.mk}:null;
+ if(S.day!==c.day)S.day=c.day;S.view='map';render();placeMsg();$('#placeBar').classList.add('on');
+ if(S.draft)focusMk(S.draft);
+}
+function placeMsg(){$('#placeMsg').textContent=S.draft?`「${S.edit.name}」: 中をドラッグで移動、青い丸でサイズ調整。別の場所をタップするとそこへ移る。`:`「${S.edit.name}」のブースをタップしてマーカーを置く。`;$('#pDel').hidden=!S.draft}
+function endPlace(){S.edit=null;S.draft=null;$('#placeBar').classList.remove('on');renderMarks()}
+$('#pCancel').onclick=endPlace;
+$('#pDel').onclick=()=>{const id=S.edit.id;endPlace();patchRec(id,{mk:null})};
+$('#pOk').onclick=async()=>{
+ if(!S.draft){toast('ブースをタップしてマーカーを置いてほしい');return}
+ const id=S.edit.id,r6=v=>+v.toFixed(6),mk={x:r6(S.draft.x),y:r6(S.draft.y),w:r6(S.draft.w),h:r6(S.draft.h)},sz=S.settings.size;
+ endPlace();await patchRec(id,{mk});
+ if(!sz||sz.w!==mk.w||sz.h!==mk.h)await saveSettings({size:{w:mk.w,h:mk.h}});
+ toast('マーカーを保存した');
+};
+document.addEventListener('click',e=>{
+ const day=e.target.closest('[data-day]');if(day){S.day=day.dataset.day;closeDetail();if(S.edit&&S.edit.day!==S.day)endPlace();remember();render();return}
+ const f=e.target.closest('[data-f]');if(f){S.filter=f.dataset.f;renderList();return}
+ const stb=e.target.closest('[data-st]');
+ if(stb){const id=stb.closest('li')?.dataset.id||S.sel;if(id)setStatus(id,stb.dataset.st);return}
+ const li=e.target.closest('#list li[data-id]');if(li){const c=circle(li.dataset.id);openDetail(c.id);if(c.mk&&S.W&&matchMedia('(min-width:900px)').matches)focusMk(c.mk);return}
+ const a=e.target.closest('[data-act]');if(!a||!a.dataset.act)return;const c=circle(S.sel),act=a.dataset.act;
+ if(act==='days')openDays();
+ else if(act==='map')pickMap(S.day);
+ else if(act==='edit')openForm(c);
+ else if(act==='place')startPlace(c);
+ else if(act==='show'){S.view='map';render();if(S.W)focusMk(c.mk);else S.pendingFocus=c.id}
+ else if(act==='del')arm(a,()=>{closeDetail();delRec(c.id);toast('削除した')});
+});
+$('#sheetX').onclick=closeDetail;
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.edit)endPlace();else closeDetail()}});
+$('#tMap').onclick=()=>{S.view='map';remember();render();if(S.W&&!S.tfs[S.day])fit()};
+$('#tList').onclick=()=>{S.view='list';remember();render()};
+$('#q').addEventListener('input',e=>{S.q=e.target.value;renderList()});
+
+/* ===== 登録フォーム ===== */
+const fd=$('#formDlg');let editing=null,pickedFile=null;
+$('#colors').innerHTML=COLORS.map((c,i)=>`<label><input type="radio" name="color" value="${c}" aria-label="${CNAMES[i]}"><span style="--c:${c}"></span></label>`).join('');
+function openForm(c){
+ if(!S.days.length){toast('先に参加日を作ってほしい');openDays();return}
+ editing=c||null;pickedFile=null;closeDetail();
+ const v=c||{day:S.day,color:S.settings.lastColor||COLORS[0]};
+ $('#formH').textContent=c?'サークルを編集':'サークルを追加';
+ $('#f-day').innerHTML=S.days.map(d=>`<option value="${esc(d.id)}"${d.id===(v.day||S.day)?' selected':''}>${esc(d.name||'無題')}</option>`).join('');
+ $('#f-name').value=v.name||'';$('#f-place').value=v.place||'';$('#f-title').value=v.title||'';$('#f-melon').checked=!!v.melon;$('#f-melonUrl').value=v.melonUrl||'';$('#f-x').value=v.xUrl||'';$('#f-img').value='';$('#f-noimg').checked=false;
+ const col=v.color||COLORS[0];for(const r of document.getElementsByName('color'))r.checked=r.value===col;
+ const p=$('#f-prev'),u=imgURL(c?.img);if(u){p.src=u;p.style.display='block'}else{p.removeAttribute('src');p.style.display='none'}
+ $('#f-noimg').parentElement.style.display=c?.img?'':'none';
+ fd.showModal();
+}
+$('#f-img').onchange=e=>{pickedFile=e.target.files[0]||null;const p=$('#f-prev');if(pickedFile){p.src=URL.createObjectURL(pickedFile);p.style.display='block';$('#f-noimg').checked=false}};
+$('#f-melonUrl').addEventListener('input',e=>{if(e.target.value.trim())$('#f-melon').checked=true});
+$('#fCancel').onclick=()=>fd.close();
+$('#form').addEventListener('submit',async e=>{
+ e.preventDefault();const mode=e.submitter?.value||'save';
+ const name=$('#f-name').value.trim();if(!name){toast('サークル名を入れてほしい');$('#f-name').focus();return}
+ const data={name,place:$('#f-place').value.trim(),title:$('#f-title').value.trim(),melon:$('#f-melon').checked,melonUrl:normU($('#f-melonUrl').value),xUrl:normX($('#f-x').value),day:$('#f-day').value,color:(document.querySelector('[name=color]:checked')||{}).value||COLORS[0]};
+ for(const k of['melonUrl','xUrl'])if(data[k]&&!safe(data[k])){toast((k==='xUrl'?'X':'メロンブックス')+'のリンクは https:// で始まるURLにしてほしい');return}
+ const btns=[$('#fSave'),$('#fPlace')];btns.forEach(b=>b.disabled=true);
+ try{
+  const old=editing;
+  if(pickedFile)data.img=await addImage(pickedFile,1400,.85);
+  else if($('#f-noimg').checked)data.img=null;
+  let rec;
+  if(old){if(old.day!==data.day)data.mk=null;rec={...old,...data}}
+  else rec={id:uid('c'),kind:'circle',status:'none',mk:null,img:data.img||null,created:Date.now(),...data};
+  await saveRec(rec);
+  if(data.color!==S.settings.lastColor)await saveSettings({lastColor:data.color});
+  fd.close();toast('保存した');
+  if(mode==='place')startPlace(rec);
+  else if(S.view==='map'||matchMedia('(min-width:900px)').matches)openDetail(rec.id);
+ }catch(err){toast('保存できなかった: '+(err?.message||err))}
+ finally{btns.forEach(b=>b.disabled=false)}
+});
+$('#addTop').onclick=$('#addBot').onclick=()=>openForm(null);
+
+/* ===== 参加日 ===== */
+const dd=$('#dayDlg');
+function openDays(){renderDayList();dd.showModal()}
+function renderDayList(){
+ $('#dayList').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<li data-d="${esc(d.id)}"><div class="r"><input type="text" value="${esc(d.name||'')}" aria-label="参加日の名前" data-rename></div><div class="r"><label class="btn fl">${d.map?'マップを差し替え':'マップ画像を取り込む'}<input type="file" accept="image/*" data-map></label><span style="color:var(--mute);font-size:14px">${n}件</span><button class="btn warn" data-deld style="margin-left:auto">削除</button></div></li>`}).join('')||'<li class="empty" style="border:0">参加日はまだない。下で追加する。</li>';
+}
+$('#dayList').addEventListener('change',e=>{
+ const li=e.target.closest('[data-d]');if(!li)return;const id=li.dataset.d;
+ if(e.target.matches('[data-rename]'))patchRec(id,{name:e.target.value.trim()||'無題'});
+ if(e.target.matches('[data-map]')&&e.target.files[0])setMap(id,e.target.files[0]);
+});
+$('#dayList').addEventListener('click',e=>{
+ const b=e.target.closest('[data-deld]');if(!b)return;const id=b.closest('[data-d]').dataset.d;
+ arm(b,async()=>{for(const c of S.circles.filter(c=>c.day===id))await delRec(c.id);await delRec(id);delete S.tfs[id];renderDayList();toast('参加日を削除した')});
+});
+$('#dayAdd').addEventListener('submit',async e=>{
+ e.preventDefault();const name=$('#d-new').value.trim()||`${S.days.length+1}日目`;
+ const id=uid('d'),order=Math.max(0,...S.days.map(d=>d.order||0))+1;$('#d-new').value='';
+ S.day=id;remember();await saveRec({id,kind:'day',name,order,map:null});renderDayList();
+});
+$('#dayClose').onclick=()=>dd.close();
+$('#dayBtn').onclick=openDays;
+function pickMap(dayId){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>i.files[0]&&setMap(dayId,i.files[0]);i.click()}
+async function setMap(dayId,file){
+ toast('マップを取り込み中…');
+ try{const id=await addImage(file,6000,.9);delete S.tfs[dayId];await patchRec(dayId,{map:id});toast('マップを取り込んだ');if(dd.open)renderDayList()}
+ catch(err){toast('取り込めなかった: '+(err?.message||err))}
+}
+
+/* ===== Google ドライブ同期 ===== */
+let tok=null,tc=null,syncing=false,again=false,qt=null;
+try{const t=JSON.parse(localStorage.getItem('comitact.tok')||'null');if(t&&t.exp>Date.now())tok=t}catch{}
+const tokOk=()=>tok&&tok.exp>Date.now();
+function saveTok(){try{tok?localStorage.setItem('comitact.tok',JSON.stringify(tok)):localStorage.removeItem('comitact.tok')}catch{}}
+function setStat(text,cls){const b=$('#syncBtn');b.textContent=text;b.className='ib sync '+(cls||'')}
+function showStat(){
+ if(syncing)return setStat('同期中…','busy');
+ if(!M.email)return setStat('ログイン','off');
+ if(!navigator.onLine)return setStat('オフライン','off');
+ if(!tokOk())return setStat('再ログイン','warn');
+ if(S.syncErr)return setStat('同期エラー','err');
+ setStat(M.lastSync?'同期 '+new Date(M.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'同期','ok');
+}
+function loadGis(){return window.google?.accounts?.oauth2?Promise.resolve():new Promise((res,rej)=>{if(!navigator.onLine)return rej(new Error('オフラインではログインできない'));const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('Google のログイン部品を読み込めない'));document.head.append(s)})}
+function initTc(){if(tc||!window.google?.accounts?.oauth2)return;tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:()=>{}})}
+function signIn(){
+ // クリックの直後に呼ぶ（ポップアップが止められないように）
+ return new Promise((res,rej)=>{
+  initTc();if(!tc)return rej(new Error('Google のログイン部品を読み込めていない'));
+  tc.callback=r=>{if(r.error)return rej(new Error(r.error_description||r.error));tok={t:r.access_token,exp:Date.now()+(+r.expires_in-120)*1000};saveTok();res()};
+  tc.error_callback=e=>rej(new Error(e?.type==='popup_closed'?'ログインが閉じられた':e?.message||'ログインできなかった'));
+  tc.requestAccessToken({prompt:M.email?'':'consent',login_hint:M.email||undefined});
+ });
+}
+$('#syncBtn').onclick=async()=>{
+ if(syncing)return;
+ if(tokOk()){sync(true);return}
+ try{if(!window.google?.accounts?.oauth2){await loadGis();toast('もう一度押すとログイン画面が開く');return}
+  await signIn();sync(true)}
+ catch(e){toast(e.message||String(e))}
+};
+$('#meLogin').onclick=()=>$('#syncBtn').click();
+async function api(url,o={},as='json'){
+ if(!/^https:/.test(url))url='https://www.googleapis.com/drive/v3/'+url;
+ const r=await fetch(url,{...o,headers:{...(o.headers||{}),Authorization:'Bearer '+tok.t}});
+ if(r.status===401){tok=null;saveTok();const e=new Error('ログインの有効期限が切れた');e.auth=1;throw e}
+ if(!r.ok){const e=new Error('Google ドライブ '+r.status+' '+(await r.text()).slice(0,160));e.status=r.status;throw e}
+ if(as==='blob')return r.blob();if(as==='text')return r.text();return r.status===204?null:r.json();
+}
+const q=s=>encodeURIComponent(s);
+async function findFile(qs){const r=await api('files?q='+q(qs+' and trashed=false')+'&fields=files(id)&spaces=drive');return r.files[0]?.id||null}
+async function upload(name,blob,parents){const f=new FormData();f.append('metadata',new Blob([JSON.stringify({name,parents})],{type:'application/json'}));f.append('file',blob);return(await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',body:f})).id}
+function queueSync(){clearTimeout(qt);if(M.email)qt=setTimeout(()=>sync(false),2500)}
+async function sync(manual){
+ if(!M.email&&!manual)return;
+ if(syncing){again=true;return}
+ if(!navigator.onLine){showStat();if(manual)toast('オフラインなので、データは端末に保存してある');return}
+ if(!tokOk()){showStat();if(manual)toast('ログインし直すと同期できる');return}
+ syncing=true;showStat();
+ try{
+  await syncOnce();S.syncErr=null;
+ }catch(e){
+  if(e.status===404){await setMeta('folderId',null);await setMeta('fileId',null)}
+  S.syncErr=e;if(manual||!e.auth)toast((e.auth?'':'同期できなかった: ')+e.message);
+ }
+ syncing=false;showStat();
+ if(again){again=false;sync(false)}
+}
+async function syncOnce(){
+ // 1. アカウントの確認
+ const me=(await api('about?fields=user(emailAddress)')).user.emailAddress;
+ if(M.email&&M.email!==me){if(!await confirmSwitch(M.email,me))throw new Error('アカウントの切り替えを取り消した');await resetLocal()}
+ if(M.email!==me)await setMeta('email',me);
+ // 2. フォルダとデータファイル
+ if(!M.folderId)await setMeta('folderId',await findFile(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`)||(await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FOLDER,mimeType:'application/vnd.google-apps.folder'})})).id);
+ if(!M.fileId)await setMeta('fileId',await findFile(`name='${DATAFILE}' and '${M.folderId}' in parents`));
+ // 3. 端末にしかない画像を先に上げる
+ const refs=()=>{const s=new Set();for(const r of R.values())if(!r.del){if(r.map)s.add(r.map);if(r.img)s.add(r.img)}return s};
+ for(const im of await iall('imgs'))if(!im.driveId&&refs().has(im.id)){im.driveId=await upload(im.id+(/png/.test(im.blob.type)?'.png':'.jpg'),im.blob,[M.folderId]);await iput('imgs',im)}
+ // 4. ドライブの内容を読む
+ const remote=M.fileId?JSON.parse(await api('files/'+M.fileId+'?alt=media',{},'text')||'{}'):{};
+ const rem=new Map((remote.recs||[]).map(r=>[r.id,r]));
+ // 5. 新しい方を残して合わせる
+ let push=!M.fileId,pulled=false;
+ for(const[id,r]of rem){const l=R.get(id);if(!l||r.u>l.u){R.set(id,r);await iput('recs',r);pulled=true}}
+ for(const[id,l]of R){const r=rem.get(id);if(!r||l.u>r.u)push=true}
+ const images={...(remote.images||{})};
+ for(const im of await iall('imgs'))if(im.driveId&&images[im.id]!==im.driveId){images[im.id]=im.driveId;push=true}
+ // 6. 使われなくなった画像を片づけ、足りない画像を取ってくる
+ const used=refs();
+ for(const id of Object.keys(images))if(!used.has(id)){api('files/'+images[id],{method:'DELETE'},'text').catch(()=>{});delete images[id];push=true}
+ for(const im of await iall('imgs'))if(!used.has(im.id)){await idel('imgs',im.id);URLS.delete(im.id)}
+ for(const id of used){if(images[id]&&!(await iget('imgs',id))){const blob=await api('files/'+images[id]+'?alt=media',{},'blob');await iput('imgs',{id,blob,driveId:images[id]});pulled=true}}
+ // 7. 古い削除記録を捨てる
+ const old=Date.now()-90*864e5;for(const[id,r]of R)if(r.del&&r.u<old){R.delete(id);await idel('recs',id);push=true}
+ // 8. ドライブへ書く
+ if(push){const body=JSON.stringify({v:1,u:Date.now(),recs:[...R.values()],images});
+  if(M.fileId)await api('https://www.googleapis.com/upload/drive/v3/files/'+M.fileId+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body},'text');
+  else await setMeta('fileId',await upload(DATAFILE,new Blob([body],{type:'application/json'}),[M.folderId]))}
+ await setMeta('lastSync',Date.now());
+ if(pulled){derive();render()}
+}
+const ad=$('#acctDlg');
+function confirmSwitch(a,b){return new Promise(res=>{$('#acctMsg').textContent=`この端末のデータは ${a} のものだ。${b} に切り替えると、端末内のデータを消して ${b} のドライブから読み込み直す（${a} のドライブにあるデータは消えない）。`;ad.showModal();$('#acctOk').onclick=()=>{ad.close();res(true)};$('#acctNo').onclick=()=>{ad.close();res(false)}})}
+async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');for(const k of['folderId','fileId','lastSync'])await setMeta(k,null);URLS.clear();S.tfs={};derive();render()}
+$('#logout').onclick=async()=>{dd.close();if(tok&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(tok.t,()=>{});tok=null;saveTok();showStat();toast('ログアウトした（データは端末とドライブに残る）')};
+addEventListener('online',()=>{showStat();sync(false)});
+addEventListener('offline',showStat);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-(M.lastSync||0)>30000)sync(false)});
+setInterval(()=>{if(document.visibilityState==='visible')sync(false)},120000);
+
+/* ===== 起動 ===== */
+(async()=>{
+ try{const v=JSON.parse(localStorage.getItem('comitact.view')||'{}');S.day=v.day||null;S.view=v.view||'map'}catch{}
+ render();
+ try{idb=await openDb()}catch(e){emptyMap('保存領域を開けない','このブラウザでは端末内にデータを保存できない。シークレットモードでないか確認してほしい。');return}
+ for(const m of await iall('meta'))M[m.k]=m.v;
+ for(const r of await iall('recs'))R.set(r.id,r);
+ derive();S.loaded=true;render();showStat();
+ navigator.storage?.persist?.().catch(()=>{});
+ if(M.email&&navigator.onLine){loadGis().then(initTc).catch(()=>{});sync(false)}
+ else if(navigator.onLine)loadGis().then(initTc).catch(()=>{});
+ if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+}
