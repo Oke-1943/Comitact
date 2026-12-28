@@ -51,10 +51,80 @@ function derive(){
  S.circles=live.filter(r=>r.kind==='circle');
  const st=R.get('settings');S.settings=st&&!st.del?st:{};
 }
-async function saveRec(rec){rec.u=Date.now();R.set(rec.id,rec);await iput('recs',rec);derive();render();queueSync()}
+async function saveRec(rec){note(R.get(rec.id),rec);rec.u=Date.now();R.set(rec.id,rec);await iput('recs',rec);derive();render();queueSync()}
 async function patchRec(id,p){const r=R.get(id);if(!r||r.del)return;await saveRec({...r,...p})}
 async function delRec(id){const r=R.get(id);if(!r)return;await saveRec({id,kind:r.kind,del:true})}
 async function saveSettings(p){await saveRec({...(R.get('settings')||{}),id:'settings',kind:'settings',...p,del:undefined})}
+
+/* ===== 変更の履歴と取り消し ===== */
+// M.undo：新しい順に最大50件。1件は {at, list:[{id,kind,name,t:'set',b:変更前,a:変更後} | {…,t:'del',old:消す前の全体} | {…,t:'new'}]}
+const sameV=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+let undoGrp=null; // 参加日の削除のように、まとめて1件とする間だけ配列になる
+function note(old,rec){
+ if(rec.kind!=='circle'&&rec.kind!=='day')return;
+ const e={id:rec.id,kind:rec.kind,name:(rec.del?old:rec)?.name||''};
+ if(rec.del){if(!old||old.del)return;e.t='del';e.old=old}
+ else if(!old||old.del)e.t='new';
+ else{
+  const ks=[...new Set([...Object.keys(old),...Object.keys(rec)])].filter(k=>!['id','kind','u','created','src'].includes(k)&&!sameV(old[k],rec[k]));
+  if(!ks.length)return;
+  const take=o=>Object.fromEntries(ks.map(k=>[k,o[k]??null]));e.t='set';e.b=take(old);e.a=take(rec);
+ }
+ undoGrp?undoGrp.push(e):pushUndo([e]);
+}
+function pushUndo(list){if(!list.length)return;setMeta('undo',[{at:Date.now(),list},...(M.undo||[])].slice(0,50));undoBtnState()}
+function undoBtnState(){$('#undoBtn').disabled=!M.undo?.length}
+// その後に同じ所がまた変わっている（別の端末の変更を含む）ときは、新しい内容を消さないように取り消せなくする
+function canUndo(u){
+ const dayOk=id=>{const d=R.get(id);return(d&&!d.del)||u.list.some(e=>e.id===id&&e.t==='del')};
+ return u.list.every(e=>{
+  const r=R.get(e.id),live=r&&!r.del;
+  if(e.t==='del')return!live&&(e.kind==='day'||dayOk(e.old.day));
+  if(!live)return false;
+  if(e.t==='new')return e.kind!=='day'||!S.circles.some(c=>c.day===e.id);
+  return Object.keys(e.a).every(k=>sameV(r[k],e.a[k]))&&(!e.b.day||dayOk(e.b.day));
+ });
+}
+async function undo(u){
+ const out=u.list.map(e=>{const r=R.get(e.id),n=e.t==='del'?{...e.old}:e.t==='new'?{id:e.id,kind:e.kind,del:true}:{...r,...e.b};n.u=Math.max(Date.now(),(r?.u||0)+1);return n});
+ for(const n of out)R.set(n.id,n);
+ await tx('recs','readwrite',s=>{for(const n of out)s.put(n)});
+ await setMeta('undo',M.undo.filter(x=>x!==u));
+ undoBtnState();derive();render();queueSync();
+}
+const FLD={name:'サークル名',place:'場所',title:'タイトル',melon:'メロンブックス委託',melonUrl:'メロンブックスの URL',xUrl:'X',color:'マーカーの色',img:'画像',map:'マップ'};
+function undoText(u){
+ const e=u.list.find(x=>x.kind==='day')||u.list[0],n=u.list.length-1;
+ if(e.t==='del')return n?`削除（サークル ${n}件を含む）`:'削除';
+ if(e.t==='new')return'追加';
+ const yn=v=>v==null?'なし':yen(v),dn=id=>R.get(id)?.name||'削除した参加日';
+ return Object.keys(e.a).map(k=>{const b=e.b[k],a=e.a[k];
+  if(k==='status')return`${ST[b||'none']} → ${ST[a||'none']}`;
+  if(k==='price')return`価格 ${yn(b)} → ${yn(a)}`;
+  if(k==='day')return`参加日 ${dn(b)} → ${dn(a)}`;
+  if(k==='mk')return!b?'マーカーを配置':!a?'マーカーを削除':'マーカーを移動';
+  if(e.kind==='day'&&k==='name')return`名前 ${b} → ${a}`;
+  return(FLD[k]||k)+'を変更';
+ }).join('、');
+}
+function renderUndo(){
+ const now=new Date().toDateString();
+ $('#undoList').innerHTML=(M.undo||[]).map((u,i)=>{const d=new Date(u.at),t=(d.toDateString()===now?'':`${d.getMonth()+1}/${d.getDate()} `)+d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+  return`<li><div><span class="nm">${esc((u.list.find(x=>x.kind==='day')||u.list[0]).name)}</span><span class="what">${t} · ${esc(undoText(u))}</span></div>${canUndo(u)?`<button class="btn" data-undo="${i}">取り消す</button>`:'<span class="late">後で変更あり</span>'}</li>`}).join('')||'<li class="empty" style="display:block">変更の履歴はありません</li>';
+}
+$('#undoBtn').onclick=()=>{renderUndo();$('#undoDlg').showModal()};
+$('#undoClose').onclick=()=>$('#undoDlg').close();
+$('#undoList').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-undo]');if(!b||b.disabled)return;const u=M.undo[b.dataset.undo];if(!u||!canUndo(u)){renderUndo();return}
+ for(const x of document.querySelectorAll('[data-undo]'))x.disabled=true;
+ await undo(u);renderUndo();toast('取り消しました');
+});
+// ファイルから読み込んだ項目のうち、今の内容と違うもの
+const changedKeys=c=>c?.src?Object.keys(c.src).filter(k=>!sameV(c[k],c.src[k])&&(k!=='day'||S.days.some(d=>d.id===c.src.day))):[];
+async function resetRec(id){
+ const c=circle(id),p={};for(const k of changedKeys(c))if(k!=='img'||!c.src.img||await iget('imgs',c.src.img))p[k]=c.src[k];
+ await patchRec(id,p);
+}
 
 /* ===== 画像 ===== */
 const URLS=new Map(),LOADING=new Set();
@@ -281,11 +351,13 @@ function openForm(c){
  const col=v.color||COLORS[0];for(const r of document.getElementsByName('color'))r.checked=r.value===col;
  const p=$('#f-prev'),u=imgURL(c?.img);if(u){p.src=u;p.style.display='block'}else{p.removeAttribute('src');p.style.display='none'}
  $('#f-noimg').parentElement.style.display=c?.img?'':'none';
+ $('#fReset').hidden=!changedKeys(c).length;
  fd.showModal();
 }
 $('#f-img').onchange=e=>{pickedFile=e.target.files[0]||null;const p=$('#f-prev');if(pickedFile){p.src=URL.createObjectURL(pickedFile);p.style.display='block';$('#f-noimg').checked=false}};
 $('#f-melonUrl').addEventListener('input',e=>{if(e.target.value.trim())$('#f-melon').checked=true});
 $('#fCancel').onclick=()=>fd.close();
+$('#fReset').onclick=async()=>{const id=editing.id;fd.close();await resetRec(id);toast('読み込んだ時の内容に戻しました');openDetail(id)};
 $('#form').addEventListener('submit',async e=>{
  e.preventDefault();const mode=e.submitter?.value||'save';
  const name=$('#f-name').value.trim();if(!name){toast('サークル名を入力してください');$('#f-name').focus();return}
@@ -323,7 +395,7 @@ $('#dayList').addEventListener('change',e=>{
 });
 $('#dayList').addEventListener('click',e=>{
  const b=e.target.closest('[data-deld]');if(!b)return;const id=b.closest('[data-d]').dataset.d;
- arm(b,async()=>{for(const c of S.circles.filter(c=>c.day===id))await delRec(c.id);await delRec(id);delete S.tfs[id];renderDayList();toast('参加日を削除しました')});
+ arm(b,async()=>{undoGrp=[];try{for(const c of S.circles.filter(c=>c.day===id))await delRec(c.id);await delRec(id)}finally{const l=undoGrp;undoGrp=null;pushUndo(l)}delete S.tfs[id];renderDayList();toast('参加日を削除しました')});
 });
 $('#dayAdd').addEventListener('submit',async e=>{
  e.preventDefault();const name=$('#d-new').value.trim()||`${S.days.length+1}日目`;
@@ -354,7 +426,7 @@ function cleanRec(r,kind,dayIds,imgIds){
  return o;
 }
 function mergeRec(id,kind,v,n){
- const l=R.get(id),same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+ const l=R.get(id),same=sameV;
  if(l?.del)return null;
  if(!l)return{id,kind,...(kind==='day'?{order:Math.max(0,...S.days.map(d=>d.order||0))+1+n}:{status:'none',created:Date.now()+n}),...v,src:v};
  const src=l.src||{},p={};
@@ -466,8 +538,10 @@ async function syncOnce(){
  if(!M.folderId)await setMeta('folderId',await findFile(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`)||(await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FOLDER,mimeType:'application/vnd.google-apps.folder'})})).id);
  if(!M.fileId)await setMeta('fileId',await findFile(`name='${DATAFILE}' and '${M.folderId}' in parents`));
  // 3. 端末にしかない画像を先に上げる
- const refs=()=>{const s=new Set();for(const r of R.values())if(!r.del){if(r.map)s.add(r.map);if(r.img)s.add(r.img)}return s};
- for(const im of await iall('imgs'))if(!im.driveId&&refs().has(im.id)){im.driveId=await upload(im.id+(/png/.test(im.blob.type)?'.png':'.jpg'),im.blob,[M.folderId]);await iput('imgs',im)}
+ // 取り消しや「読み込んだ時の内容に戻す」で使う画像も、使用中として残す
+ const refs=()=>{const s=new Set(),add=o=>{if(o?.map)s.add(o.map);if(o?.img)s.add(o.img)};for(const r of R.values())if(!r.del){add(r);add(r.src)}for(const u of M.undo||[])for(const e of u.list){add(e.old);add(e.b)}return s};
+ const put=im=>upload(im.id+(/png/.test(im.blob.type)?'.png':'.jpg'),im.blob,[M.folderId]),fresh=new Set();
+ for(const im of await iall('imgs'))if(!im.driveId&&refs().has(im.id)){im.driveId=await put(im);fresh.add(im.id);await iput('imgs',im)}
  // 4. ドライブの内容を読む
  const remote=M.fileId?JSON.parse(await api('files/'+M.fileId+'?alt=media',{},'text')||'{}'):{};
  const rem=new Map((remote.recs||[]).map(r=>[r.id,r]));
@@ -475,10 +549,12 @@ async function syncOnce(){
  let push=!M.fileId,pulled=false;
  for(const[id,r]of rem){const l=R.get(id);if(!l||r.u>l.u){R.set(id,r);await iput('recs',r);pulled=true}}
  for(const[id,l]of R){const r=rem.get(id);if(!r||l.u>r.u)push=true}
- const images={...(remote.images||{})};
- for(const im of await iall('imgs'))if(im.driveId&&images[im.id]!==im.driveId){images[im.id]=im.driveId;push=true}
+ const images={...(remote.images||{})},used=refs();
+ for(const im of await iall('imgs'))if(im.driveId&&images[im.id]!==im.driveId){
+  // 別の端末が片づけた画像を、取り消しでまた使うときは上げ直す
+  if(used.has(im.id)&&!fresh.has(im.id)&&!(await api('files/'+im.driveId+'?fields=id').catch(e=>{if(e.status===404)return null;throw e}))){im.driveId=await put(im);await iput('imgs',im)}
+  images[im.id]=im.driveId;push=true}
  // 6. 使われなくなった画像を片づけ、足りない画像を取ってくる
- const used=refs();
  for(const id of Object.keys(images))if(!used.has(id)){api('files/'+images[id],{method:'DELETE'},'text').catch(()=>{});delete images[id];push=true}
  for(const im of await iall('imgs'))if(!used.has(im.id)){await idel('imgs',im.id);URLS.delete(im.id)}
  for(const id of used){if(images[id]&&!(await iget('imgs',id))){const blob=await api('files/'+images[id]+'?alt=media',{},'blob');await iput('imgs',{id,blob,driveId:images[id]});pulled=true}}
@@ -493,7 +569,7 @@ async function syncOnce(){
 }
 const ad=$('#acctDlg');
 function confirmSwitch(a,b){return new Promise(res=>{$('#acctMsg').textContent=`この端末には ${a} のデータがあります。${b} に切り替えると、この端末のデータを消して ${b} のデータを読み込みます。${a} のドライブのデータは残ります。`;ad.showModal();$('#acctOk').onclick=()=>{ad.close();res(true)};$('#acctNo').onclick=()=>{ad.close();res(false)}})}
-async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');for(const k of['folderId','fileId','lastSync'])await setMeta(k,null);URLS.clear();S.tfs={};derive();render()}
+async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');for(const k of['folderId','fileId','lastSync','undo'])await setMeta(k,null);undoBtnState();URLS.clear();S.tfs={};derive();render()}
 $('#logout').onclick=async()=>{dd.close();if(tok&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(tok.t,()=>{});tok=null;saveTok();showStat();toast('ログアウトしました')};
 addEventListener('online',()=>{showStat();loadGis().then(initTc).catch(()=>{});sync(false)});
 addEventListener('offline',showStat);
@@ -508,7 +584,7 @@ setInterval(()=>{if(!syncing)showStat()},30000);
  try{idb=await openDb()}catch(e){emptyMap('データを保存できません','');return}
  for(const m of await iall('meta'))M[m.k]=m.v;
  for(const r of await iall('recs'))R.set(r.id,r);
- derive();S.loaded=true;render();showStat();
+ derive();S.loaded=true;render();undoBtnState();showStat();
  navigator.storage?.persist?.().catch(()=>{});
  if(M.email&&navigator.onLine){loadGis().then(initTc).catch(()=>{});sync(false)}
  else if(navigator.onLine)loadGis().then(initTc).catch(()=>{});

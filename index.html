@@ -26,12 +26,14 @@ header{background:var(--hd);color:#fff;display:flex;align-items:center;gap:10px;
 .chip[aria-pressed=true]{background:#fff;color:#141418;border-color:#fff;font-weight:700}
 .chip small{opacity:.65;margin-left:4px}
 .ib{flex:none;min-width:44px;min-height:44px;border-radius:12px;border:0;background:#26262e;color:#fff;font-size:15px;padding:0 12px}
+#undoBtn{display:grid;place-items:center;padding:0}
+#undoBtn:disabled{opacity:.35;cursor:default}
 #addTop{display:none;background:var(--y);color:#141418;font-weight:800}
 .sync{font-size:13px;white-space:nowrap}
 .sync.ok{background:#1f3a26;color:#bff5c9}
 .sync.warn,.sync.err{background:#5c1a22;color:#ffd9dd}
 .sync.busy{background:#3d3600;color:var(--y)}
-@media(max-width:420px){#days{order:3;flex-basis:100%}header{flex-wrap:wrap}.brand{margin-right:auto}}
+@media(max-width:420px){#days{order:3;flex-basis:100%}header{flex-wrap:wrap}.brand{margin-right:auto;font-size:17px}header{gap:6px}.ib{padding:0 9px;font-size:14px}.sync{font-size:12px}}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #mapPane,#listPane{position:relative;min-height:0}
 body[data-view=map] #listPane{display:none}
@@ -153,6 +155,10 @@ label.f input,label.f select{min-height:44px;border-radius:10px;border:1px solid
 .fl input{position:absolute;inset:0;opacity:0;cursor:pointer}
 #toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--hd);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
 #toast.on{opacity:1}
+#undoList{list-style:none;margin:0;padding:0;overflow-y:auto;max-height:60dvh;border-top:1px solid var(--line)}
+#undoList li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+#undoList .what{display:block;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.late{font-size:13px;color:var(--mute)}
 #picDlg{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;background:rgb(10 10 13/.94);overflow:hidden}
 #picVp{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #picImg{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;cursor:grab;-webkit-user-drag:none}
@@ -174,6 +180,7 @@ nav{display:none}
 <span class="brand">Comitact</span>
 <div id="days" role="group" aria-label="参加日"></div>
 <button class="ib sync off" id="syncBtn" aria-label="Google ドライブと同期">ログイン</button>
+<button class="ib" id="undoBtn" aria-label="変更の履歴と取り消し" title="変更の履歴と取り消し" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3.5 8.5 8 13"/><path d="M4 8.5h10a5.5 5.5 0 0 1 0 11H8"/></svg></button>
 <button class="ib" id="dayBtn" aria-label="参加日とマップ">参加日</button>
 <button class="ib" id="addTop">＋ 追加</button>
 </header>
@@ -214,6 +221,7 @@ nav{display:none}
 <img id="f-prev" alt="">
 <div class="row" style="margin:0"><label class="btn fl">画像を選ぶ<input type="file" id="f-img" accept="image/*"></label><label class="ck"><input type="checkbox" id="f-noimg">画像を削除</label></div>
 </div>
+<button type="button" class="btn" id="fReset" style="justify-self:start" hidden>読み込んだ時の内容に戻す</button>
 <div class="acts"><button type="button" class="btn" id="fCancel">キャンセル</button><button type="submit" class="btn" value="save" id="fSave">保存</button><button type="submit" class="btn pri" value="place" id="fPlace">保存して配置</button></div>
 </form>
 </dialog>
@@ -228,6 +236,7 @@ nav{display:none}
 </div>
 </dialog>
 <dialog id="acctDlg"><div class="dlg"><h2>アカウントの切り替え</h2><p id="acctMsg" style="margin:0"></p><div class="acts"><button class="btn" id="acctNo">キャンセル</button><button class="btn pri" id="acctOk">切り替える</button></div></div></dialog>
+<dialog id="undoDlg"><div class="dlg"><h2>変更の履歴</h2><ul id="undoList"></ul><div class="acts"><button class="btn" id="undoClose">閉じる</button></div></div></dialog>
 <dialog id="picDlg" aria-label="画像の拡大表示"><div id="picVp"><img id="picImg" alt="" draggable="false"></div><button id="picX" aria-label="閉じる">✕</button></dialog>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
