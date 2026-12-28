@@ -217,7 +217,7 @@ function render(){
  renderDays();renderTgl();renderMap();renderList();if(S.sel)renderSheet();
 }
 function renderDays(){
- const o=S.days.map(d=>`<option value="${esc(d.id)}">${esc(d.name||'無題')}（${S.circles.filter(c=>c.day===d.id).length}件）</option>`).join('')||'<option value="">参加日がありません</option>',ds=$('#daySel');
+ const o=S.days.map(d=>`<option value="${esc(d.id)}">${esc(d.name||'無題')}</option>`).join('')||'<option value="">参加日がありません</option>',ds=$('#daySel');
  if(ds.dataset.h!==o){ds.dataset.h=o;ds.innerHTML=o}
  ds.value=S.day||'';
  $('#days').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<button class="chip" data-day="${esc(d.id)}" aria-pressed="${d.id===S.day}">${esc(d.name||'無題')}<small>${n}</small></button>`}).join('');
@@ -553,18 +553,19 @@ $('#importFile').onchange=async e=>{
 };
 
 /* ===== Google ドライブ同期 ===== */
-let tok=null,tc=null,syncing=false,again=false,qt=null;
+let tok=null,tc=null,syncing=false,busyAt=0,busyShow=false,again=false,qt=null;
 try{const t=JSON.parse(localStorage.getItem('comitact.tok')||'null');if(t&&t.exp>Date.now())tok=t}catch{}
 const tokOk=()=>tok&&tok.exp>Date.now();
 function saveTok(){try{tok?localStorage.setItem('comitact.tok',JSON.stringify(tok)):localStorage.removeItem('comitact.tok')}catch{}}
-function setStat(text,cls){const b=$('#syncBtn');b.textContent=text;b.className='ib sync '+(cls||'')}
+function setStat(text,cls){const b=$('#syncBtn');if(b.textContent!==text)b.textContent=text;b.className='ib sync '+(cls||'')}
 function showStat(){
- if(syncing)return setStat('同期中…','busy');
+ // 自動の同期はたいてい数秒で終わる。そのたびに表示が変わらないよう、3秒を超えたときだけ「同期中」を出す
+ if(syncing&&(busyShow||!M.lastSync||Date.now()-busyAt>3000))return setStat('同期中','busy');
  if(!M.email)return setStat('ログイン','off');
  if(!navigator.onLine)return setStat('オフライン','off');
  if(!tokOk())return setStat('再ログイン','warn');
  if(S.syncErr)return setStat('同期エラー','err');
- setStat(M.lastSync?'同期済み\n'+new Date(M.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'同期','ok');
+ setStat(M.lastSync?'同期済み':'同期','ok');
 }
 function loadGis(){return window.google?.accounts?.oauth2?Promise.resolve():new Promise((res,rej)=>{if(!navigator.onLine)return rej(new Error('オフラインのためログインできません'));const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('Google ログインを読み込めませんでした'));document.head.append(s)})}
 function initTc(){if(tc||!window.google?.accounts?.oauth2)return;tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:()=>{}})}
@@ -613,14 +614,14 @@ async function sync(manual){
  if(syncing){again=true;return}
  if(!navigator.onLine){showStat();if(manual)toast('オフラインです。変更はこの端末に保存されています');return}
  if(!tokOk()){showStat();if(manual)toast('再ログインしてください');return}
- syncing=true;showStat();
+ syncing=true;busyAt=Date.now();busyShow=!!manual;showStat();const bt=setTimeout(showStat,3100);
  try{
   await syncOnce();S.syncErr=null;
  }catch(e){
   if(e.status===404){await setMeta('folderId',null);await setMeta('fileId',null)}
   S.syncErr=e;if(manual||!e.auth)toast((e.auth?'':'同期できませんでした：')+e.message);
  }
- syncing=false;showStat();
+ clearTimeout(bt);syncing=false;showStat();
  if(again){again=false;sync(false)}
 }
 async function syncOnce(){
