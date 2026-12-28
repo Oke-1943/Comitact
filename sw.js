@@ -1,7 +1,7 @@
 // 通信できるときは毎回サーバーから最新のファイルを取り、端末にも保存する。
 // 通信できないとき、または3秒以内に応答がないときは、保存したファイルを使う。
 // 公開するたびに VERSION を変える。
-const VERSION = 'comitact-17';
+const VERSION = 'comitact-18';
 const FILES = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   // ブラウザの HTTP キャッシュを通さずに取る（古い版を保存しないため）

@@ -33,11 +33,13 @@ header{background:var(--hd);color:#fff;display:flex;align-items:center;gap:10px;
 /* 幅は一番長い「再ログイン」に合わせて固定し、状態が変わっても動かさない */
 .ib.sync{width:78px;padding:0;font-size:13px;white-space:nowrap;text-align:center}
 .sync.ok{background:#1f3a26;color:#bff5c9}
-.ib.sync.ok{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.ib.sync.ok{font-size:14px}
+/* 送っていない変更があるときは、白黒を反転して目立たせる */
+.ib.sync.todo{background:#fff;color:#141418;font-size:17px;font-weight:800}
 .sync.warn,.sync.err{background:#5c1a22;color:#ffd9dd}
 .sync.busy{background:#3d3600;color:var(--y)}
 /* スマートフォンの上部は、参加日と3つのボタンを1段に並べる。ボタンの幅は固定し、残りを参加日に使う */
-@media(max-width:899.98px){#days,.brand{display:none}#daySel{display:block;font-size:17px;padding:0 6px}header{gap:5px;padding:6px}.ib{padding:0;font-size:14px}.ib.sync{width:66px}.ib.sync:not(.ok){font-size:12px}#undoBtn{width:44px}#dayBtn{width:58px}}
+@media(max-width:899.98px){#days,.brand{display:none}#daySel{display:block;font-size:17px;padding:0 6px}header{gap:5px;padding:6px}.ib{padding:0;font-size:14px}.ib.sync{width:66px}.ib.sync:not(.ok,.todo){font-size:12px}#undoBtn{width:44px}#dayBtn{width:58px}}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #mapPane,#listPane{position:relative;min-height:0}
 body[data-view=map] #listPane{display:none}
@@ -203,7 +205,7 @@ label.f input,label.f select{min-height:44px;border-radius:10px;border:1px solid
 :root[data-paper]{color-scheme:light;--bg:#fff;--ink:#000;--mute:#222;--line:#555;--card:#fff;--hd:#000;--y:#fff;--blue:#000;--red:#000;--got:#000}
 :root[data-paper] *,:root[data-paper] *::before,:root[data-paper] *::after{transition:none!important;animation:none!important;box-shadow:none!important}
 :root[data-paper] #vp{background:#fff}
-:root[data-paper] .ib{background:#000;color:#fff;border:1.5px solid #fff}
+:root[data-paper] .ib:not(.todo){background:#000;color:#fff;border:1.5px solid #fff}
 :root[data-paper] #marks .inv{mix-blend-mode:difference}
 :root[data-paper] .mk{background:#fff;mix-blend-mode:normal}
 :root[data-paper] .mk.got{background:#fff;mix-blend-mode:normal;outline:calc(2px*var(--k)) solid #000}
