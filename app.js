@@ -557,6 +557,8 @@ let tok=null,tc=null,syncing=false,busyAt=0,busyShow=false,again=false,qt=null;
 try{const t=JSON.parse(localStorage.getItem('comitact.tok')||'null');if(t&&t.exp>Date.now())tok=t}catch{}
 const tokOk=()=>tok&&tok.exp>Date.now();
 function saveTok(){try{tok?localStorage.setItem('comitact.tok',JSON.stringify(tok)):localStorage.removeItem('comitact.tok')}catch{}}
+// 最後に同期した時刻。今日でなければ日付を出す
+function syncTime(t){const d=new Date(t);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):`${d.getMonth()+1}/${d.getDate()}`}
 function setStat(text,cls){const b=$('#syncBtn');if(b.textContent!==text)b.textContent=text;b.className='ib sync '+(cls||'')}
 function showStat(){
  // 自動の同期はたいてい数秒で終わる。そのたびに表示が変わらないよう、3秒を超えたときだけ「同期中」を出す
@@ -565,7 +567,7 @@ function showStat(){
  if(!navigator.onLine)return setStat('オフライン','off');
  if(!tokOk())return setStat('再ログイン','warn');
  if(S.syncErr)return setStat('同期エラー','err');
- setStat(M.lastSync?'同期済み':'同期','ok');
+ setStat(M.lastSync?syncTime(M.lastSync):'同期','ok');
 }
 function loadGis(){return window.google?.accounts?.oauth2?Promise.resolve():new Promise((res,rej)=>{if(!navigator.onLine)return rej(new Error('オフラインのためログインできません'));const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('Google ログインを読み込めませんでした'));document.head.append(s)})}
 function initTc(){if(tc||!window.google?.accounts?.oauth2)return;tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:()=>{}})}

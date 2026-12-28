@@ -33,10 +33,11 @@ header{background:var(--hd);color:#fff;display:flex;align-items:center;gap:10px;
 /* 幅は一番長い「再ログイン」に合わせて固定し、状態が変わっても動かさない */
 .ib.sync{width:78px;padding:0;font-size:13px;white-space:nowrap;text-align:center}
 .sync.ok{background:#1f3a26;color:#bff5c9}
+.ib.sync.ok{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
 .sync.warn,.sync.err{background:#5c1a22;color:#ffd9dd}
 .sync.busy{background:#3d3600;color:var(--y)}
 /* スマートフォンの上部は、参加日と3つのボタンを1段に並べる。ボタンの幅は固定し、残りを参加日に使う */
-@media(max-width:899.98px){#days,.brand{display:none}#daySel{display:block;font-size:17px;padding:0 6px}header{gap:5px;padding:6px}.ib{padding:0;font-size:14px}.ib.sync{width:66px;font-size:12px}#undoBtn{width:44px}#dayBtn{width:58px}}
+@media(max-width:899.98px){#days,.brand{display:none}#daySel{display:block;font-size:17px;padding:0 6px}header{gap:5px;padding:6px}.ib{padding:0;font-size:14px}.ib.sync{width:66px}.ib.sync:not(.ok){font-size:12px}#undoBtn{width:44px}#dayBtn{width:58px}}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #mapPane,#listPane{position:relative;min-height:0}
 body[data-view=map] #listPane{display:none}
@@ -150,6 +151,7 @@ dialog{border:0;border-radius:18px;padding:0;width:min(560px,calc(100vw - 20px))
 dialog::backdrop{background:rgb(0 0 0/.45)}
 dialog form,.dlg{padding:16px 18px 18px;display:grid;gap:12px}
 dialog h2{margin:0;font-size:22px}
+dialog h3{margin:0;font-size:16px}
 label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 label.f input,label.f select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;color:var(--ink)}
 .ck{display:flex;align-items:center;gap:10px;min-height:44px}
@@ -257,7 +259,7 @@ nav{display:none}
 <select id="daySel" aria-label="参加日を選ぶ"></select>
 <button class="ib sync off" id="syncBtn" aria-label="Google ドライブと同期">ログイン</button>
 <button class="ib" id="undoBtn" aria-label="変更の履歴と取り消し" title="変更の履歴と取り消し" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3.5 8.5 8 13"/><path d="M4 8.5h10a5.5 5.5 0 0 1 0 11H8"/></svg></button>
-<button class="ib" id="dayBtn" aria-label="参加日とマップ">参加日</button>
+<button class="ib" id="dayBtn">設定</button>
 <button class="ib" id="addTop">＋ 追加</button>
 </header>
 <main>
@@ -305,7 +307,8 @@ nav{display:none}
 
 <dialog id="dayDlg">
 <div class="dlg">
-<div class="dh"><h2>参加日とマップ</h2><button type="button" class="dx" id="dayClose" aria-label="閉じる">✕</button></div>
+<div class="dh"><h2>設定</h2><button type="button" class="dx" id="dayClose" aria-label="閉じる">✕</button></div>
+<h3>参加日とマップ</h3>
 <ul id="dayList"></ul>
 <form id="dayAdd" class="row" style="margin:0;padding:0"><input id="d-new" type="text" placeholder="例：1日目 東" aria-label="新しい参加日の名前" style="flex:1 1 180px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><button class="btn pri">追加</button></form>
 <label class="btn fl" style="justify-self:start">ファイルから読み込む<input type="file" id="importFile" accept=".json,application/json"></label>
