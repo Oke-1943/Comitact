@@ -15,8 +15,9 @@ const COLORS = ['#ffe600','#ff6fae','#4fd1ff','#6ee87a','#ffa53d','#b48cff'];
 const CNAMES = ['イエロー','ピンク','ブルー','グリーン','オレンジ','パープル'];
 const ST = {none:'未チェック', got:'確保', sold:'完売'};
 const DEF = {w:.03, h:.02};
-const S = {days:[], circles:[], settings:{}, day:null, view:'map', filter:'all', hide:false, q:'', sel:null, edit:null, draft:null, tf:{x:0,y:0,s:1}, W:0, H:0, tfs:{}, loaded:false};
-const vp = $('#vp'), stage = $('#stage'), img = $('#mapImg'), marks = $('#marks');
+const S = {days:[], circles:[], settings:{}, day:null, view:'map', filter:'all', hide:false, paper:false, q:'', sel:null, edit:null, draft:null, tf:{x:0,y:0,s:1}, W:0, H:0, tfs:{}, loaded:false};
+const vp = $('#vp'), stage = $('#stage'), img = $('#mapImg'), marks = $('#marks'), tips = $('#tips');
+const wide = matchMedia('(min-width:900px)');
 let tt; function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
 function arm(btn,fn){if(btn.classList.contains('armed')){fn();return}const t=btn.textContent;btn.classList.add('armed');btn.textContent='もう一度押して削除';setTimeout(()=>{btn.classList.remove('armed');btn.textContent=t},3000)}
 const cmp = (a,b) => (a.place||'\uffff').localeCompare(b.place||'\uffff','ja',{numeric:true}) || (a.name||'').localeCompare(b.name||'','ja');
@@ -29,7 +30,7 @@ const yen = n => n.toLocaleString('ja-JP')+'円';
 function parseYen(v){v=v.normalize('NFKC').replace(/[\s,、¥\\円]/g,'');return v===''?null:/^\d{1,7}$/.test(v)?+v:undefined}
 // 完売は買えないので合計に入れない
 function daySum(id){let all=0,got=0;for(const c of S.circles)if(c.day===id&&c.price&&c.status!=='sold'){all+=c.price;if(c.status==='got')got+=c.price}return{all,got}}
-function remember(){try{localStorage.setItem('comitact.view',JSON.stringify({day:S.day,view:S.view,hide:S.hide}))}catch{}}
+function remember(){try{localStorage.setItem('comitact.view',JSON.stringify({day:S.day,view:S.view,hide:S.hide,paper:S.paper}))}catch{}}
 
 /* ===== IndexedDB（端末内の保存） ===== */
 let idb;
@@ -142,9 +143,25 @@ function imgURL(id){
 }
 
 /* ===== 地図の座標変換 ===== */
-function applyTf(){const{x,y,s}=S.tf;stage.style.transform=`translate(${x}px,${y}px) scale(${s})`;stage.style.setProperty('--k',1/s);if(S.day)S.tfs[S.day]={...S.tf}}
+// 電子ペーパーは書き換えが遅く残像も出るので、指で動かしている間は描き直しを0.12秒に1回までにする
+let tfTimer=0,tfAt=0;
+function applyTf(){
+ if(S.day)S.tfs[S.day]={...S.tf};
+ const wait=S.paper&&g?.moved?tfAt+120-performance.now():0;
+ if(wait>0){tfTimer||=setTimeout(putTf,wait);return}
+ putTf();
+}
+function putTf(){
+ clearTimeout(tfTimer);tfTimer=0;tfAt=performance.now();
+ const{x,y,s}=S.tf;stage.style.transform=`translate(${x}px,${y}px) scale(${s})`;stage.style.setProperty('--k',1/s);
+ tips.style.transform=`translate(${x}px,${y}px)`;
+ if(S.paper&&g?.t==='pinch')tips.hidden=true;
+ else if(tips.hidden||tipS!==s){tips.hidden=false;drawTips()}
+}
 function fitS(){const r=vp.getBoundingClientRect();return Math.min(r.width/S.W,r.height/S.H)||1}
-function fit(){if(!S.W)return;const r=vp.getBoundingClientRect(),s=fitS();S.tf={s,x:(r.width-S.W*s)/2,y:(r.height-S.H*s)/2};applyTf()}
+function fit(){if(!S.W)return;const r=vp.getBoundingClientRect();
+ // スマートフォンでは、上のスイッチと下の凡例に地図が隠れない大きさにする
+ const m=!wide.matches&&r.height>300?56:0,s=Math.min(r.width/S.W,(r.height-m*2)/S.H)||1;S.tf={s,x:(r.width-S.W*s)/2,y:(r.height-S.H*s)/2};applyTf()}
 const clampS=s=>Math.max(fitS()*.5,Math.min(s,Math.max(6,fitS()*40)));
 function zoomAt(f,cx,cy){const r=vp.getBoundingClientRect();if(cx==null){cx=r.left+r.width/2;cy=r.top+r.height/2}const s=clampS(S.tf.s*f),px=(cx-r.left-S.tf.x)/S.tf.s,py=(cy-r.top-S.tf.y)/S.tf.s;S.tf={s,x:cx-r.left-px*s,y:cy-r.top-py*s};applyTf()}
 function focusMk(m){if(!S.W||!m)return;const r=vp.getBoundingClientRect();let s=Math.min(r.width/(m.w*S.W*10),r.height/(m.h*S.H*10));s=clampS(Math.max(s,fitS()));const cx=(m.x+m.w/2)*S.W,cy=(m.y+m.h/2)*S.H;S.tf={s,x:r.width/2-cx*s,y:r.height*.38-cy*s};applyTf()}
@@ -155,9 +172,9 @@ const P=new Map();let g=null;
 vp.addEventListener('pointerdown',e=>{
  if(!S.W)return;vp.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(P.size===1){
-  const h=e.target.closest('[data-h]'),m=e.target.closest('.mk');
+  const h=e.target.closest('[data-h]'),m=e.target.closest('.mk,.pin,.tip');
   if(S.edit&&S.draft&&m&&m.dataset.id===S.edit.id)g={t:h?h.dataset.h:'mv',sx:e.clientX,sy:e.clientY,m0:{...S.draft},moved:false};
-  else g={t:'pan',sx:e.clientX,sy:e.clientY,tf0:{...S.tf},moved:false,target:m?.dataset.id};
+  else g={t:'pan',sx:e.clientX,sy:e.clientY,tf0:{...S.tf},moved:false,target:m?.dataset.id,cl:m?.dataset.cl};
  }else if(P.size===2){const[a,b]=[...P.values()];g={t:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,c0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},tf0:{...S.tf},moved:true}}
 });
 vp.addEventListener('pointermove',e=>{
@@ -177,14 +194,16 @@ function endPtr(e){
  if(P.size)return;const G=g;g=null;if(!G||e.type==='pointercancel')return;
  if(G.t==='pan'&&!G.moved){
   if(S.edit){const p=toImg(e.clientX,e.clientY),sz=S.draft||S.settings.size||DEF;S.draft={w:sz.w,h:sz.h,x:p.x-sz.w/2,y:p.y-sz.h/2};renderMarks();placeMsg()}
-  else if(G.target)openDetail(G.target);
+  else if(G.cl)zoomCluster(CL[G.cl]);
+  else if(G.target||(G.target=nearMk(e.clientX,e.clientY)))openDetail(G.target);
   else closeDetail();
  }
 }
-vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
+for(const t of['pointerup','pointercancel'])vp.addEventListener(t,e=>{endPtr(e);if(!g&&S.W)applyTf()});
 vp.addEventListener('wheel',e=>{if(!S.W)return;e.preventDefault();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
 $('#zIn').onclick=()=>zoomAt(1.5);$('#zOut').onclick=()=>zoomAt(1/1.5);$('#zFit').onclick=fit;
 const vpObs=new ResizeObserver(()=>{if(S.W&&!S.tfs[S.day])fit()});vpObs.observe(vp);
+wide.addEventListener('change',()=>drawTips());
 
 /* ===== 描画 ===== */
 function render(){
@@ -194,12 +213,17 @@ function render(){
  renderDays();renderTgl();renderMap();renderList();if(S.sel)renderSheet();
 }
 function renderDays(){
+ const o=S.days.map(d=>`<option value="${esc(d.id)}">${esc(d.name||'無題')}（${S.circles.filter(c=>c.day===d.id).length}件）</option>`).join('')||'<option value="">参加日がありません</option>',ds=$('#daySel');
+ if(ds.dataset.h!==o){ds.dataset.h=o;ds.innerHTML=o}
+ ds.value=S.day||'';
  $('#days').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<button class="chip" data-day="${esc(d.id)}" aria-pressed="${d.id===S.day}">${esc(d.name||'無題')}<small>${n}</small></button>`}).join('');
 }
 // 「確保済みを非表示」のスイッチ。この端末だけの表示の設定で、確保の記録や合計は変えない
 function renderTgl(){
+ document.documentElement.toggleAttribute('data-paper',S.paper);
+ $('[data-tg=paper]').setAttribute('aria-checked',S.paper);
  const n=S.circles.filter(c=>c.day===S.day&&c.status==='got').length;
- for(const b of document.querySelectorAll('.tgl')){b.setAttribute('aria-checked',S.hide);b.querySelector('small').textContent=n+'件'}
+ for(const b of document.querySelectorAll('[data-tg=hide]')){b.setAttribute('aria-checked',S.hide);b.querySelector('small').textContent=n+'件'}
 }
 function emptyMap(h,p,btn,act){const me=$('#mapEmpty');me.hidden=false;$('#meH').textContent=h;$('#meP').textContent=p;$('#meP').hidden=!p;const b=$('#meBtn');b.hidden=!btn;b.textContent=btn||'';b.dataset.act=act||'';$('#meLogin').hidden=!(act==='days'&&!M.email);img.removeAttribute('src');img.dataset.a='';S.W=0;marks.innerHTML=''}
 function renderMap(){
@@ -215,13 +239,67 @@ function renderMap(){
 }
 img.onload=()=>{S.W=img.naturalWidth;S.H=img.naturalHeight;stage.style.width=S.W+'px';stage.style.height=S.H+'px';const t=S.tfs[S.day];if(t){S.tf={...t};applyTf()}else fit();renderMarks();if(S.pendingFocus){const c=circle(S.pendingFocus);S.pendingFocus=null;if(c?.mk)focusMk(c.mk)}if(S.edit&&S.draft)focusMk(S.draft)};
 function mkHtml(c,m,ed){const w=m.w*S.W,h=m.h*S.H;return`<div class="mk ${ed?'none ed':esc(c.status||'none')}${S.sel===c.id&&!ed?' sel':''}" data-id="${esc(c.id)}" style="left:${m.x*S.W}px;top:${m.y*S.H}px;width:${w}px;height:${h}px;--c:${esc(c.color||COLORS[0])};font-size:${Math.max(4,Math.min(w,h)*.75)}px" title="${esc(c.name)}">${ed?'<i data-h="nw"></i><i data-h="se"></i>':''}</div>`}
+// マップに出すサークル。詳細を開いているサークルは、場所が分かるように閉じるまで残す
+const shown=()=>S.circles.filter(c=>c.day===S.day&&c.mk&&!(S.hide&&c.status==='got'&&S.sel!==c.id));
 function renderMarks(){
- if(!S.W){marks.innerHTML='';return}
- let h='';for(const c of S.circles){if(c.day!==S.day||(S.edit&&S.edit.id===c.id)||!c.mk)continue;
-  // 詳細を開いているサークルは、場所が分かるように閉じるまで残す
-  if(S.hide&&c.status==='got'&&S.sel!==c.id)continue;h+=mkHtml(c,c.mk,false)}
+ if(!S.W){marks.innerHTML='';drawTips();return}
+ // 未チェックは1つの層にまとめる。白黒表示では層ごと地図を反転するので、印が重なっても打ち消し合わない
+ let h='',inv='';for(const c of shown())if(S.edit?.id!==c.id){const x=mkHtml(c,c.mk,false);if((c.status||'none')==='none')inv+=x;else h+=x}
+ h=`<div class="inv">${inv}</div>`+h;
  if(S.edit&&S.draft&&S.edit.day===S.day)h+=mkHtml(S.edit,S.draft,true);
- marks.innerHTML=h;
+ marks.innerHTML=h;drawTips();
+}
+/* スマートフォンの印と吹き出し。位置は拡大率だけで決め、動かしたときは全体をずらすだけにする */
+let tipS=0,CL=[];
+const tipCx=document.createElement('canvas').getContext('2d');
+const tipW=(t,f)=>{tipCx.font=f+' system-ui,"Noto Sans JP",sans-serif';return tipCx.measureText(t).width};
+// 印の画面上の位置と、中心から端までの長さ
+function onScreen(c,s){const m=c.mk;return{c,x:(m.x+m.w/2)*S.W*s,y:(m.y+m.h/2)*S.H*s,rx:m.w*S.W*s/2,ry:m.h*S.H*s/2}}
+function drawTips(){
+ const s=tipS=S.tf.s;CL=[];
+ if(!S.W||S.edit||wide.matches){tips.innerHTML='';return}
+ let back='',front='',gs=[];const tgt=[];
+ for(const c of shown()){
+  const p=onScreen(c,s),st=c.status||'none',sel=S.sel===c.id,big=Math.min(p.rx,p.ry)>=8;
+  if(st==='none'||sel)(big||sel?tgt:gs).push(big?p:{...p,rx:9,ry:9,pin:1,r:9,n:1,all:[c]});
+  else if(!big)back+=pinHtml(c,p,st);
+ }
+ // 重なる未チェックの印は、件数を書いた1つの印にまとめる
+ for(let hit=true;hit;){hit=false;
+  for(let i=0;i<gs.length;i++)for(let j=gs.length-1;j>i;j--){
+   const a=gs[i],b=gs[j];if(Math.hypot(a.x-b.x,a.y-b.y)>=a.r+b.r+2)continue;
+   const n=a.n+b.n;gs[i]={x:(a.x*a.n+b.x*b.n)/n,y:(a.y*a.n+b.y*b.n)/n,rx:17,ry:17,r:17,n,all:[...a.all,...b.all]};gs.splice(j,1);hit=true}}
+ for(const p of gs){
+  if(p.n===1){tgt.push(p);continue}
+  front+=`<div class="pin cl" data-cl="${CL.push(p.all)-1}" style="left:${p.x}px;top:${p.y}px">${p.n}</div>`}
+ const box=[...gs.filter(p=>p.n>1),...tgt].map(p=>({p,l:p.x-p.rx,t:p.y-p.ry,r:p.x+p.rx,b:p.y+p.ry}));
+ tgt.sort((a,b)=>(S.sel===b.c.id)-(S.sel===a.c.id)||a.y-b.y||a.x-b.x);
+ for(const p of tgt){
+  const c=p.c,st=c.status||'none',sel=S.sel===c.id;if(p.pin)front+=pinHtml(c,p,st);
+  // 「東1 ア04ab」のホール名はマップで分かるので省く
+  const pl=(c.place||'').trim().split(/\s+/).slice(-1)[0],H=pl?38:24;
+  const w=Math.ceil(Math.min(140,Math.max(tipW(pl,'bold 14px'),tipW(c.name,'600 12px'))))+20,g=8;
+  const up=p.y-p.ry-g-H,dn=p.y+p.ry+g;
+  const at=[['a',p.x-w/2,up],['b',p.x-w/2,dn],['a',p.x-16,up],['a',p.x-w+16,up],['b',p.x-16,dn],['b',p.x-w+16,dn],['r',p.x+p.rx+g,p.y-H/2],['l',p.x-p.rx-g-w,p.y-H/2]]
+   .find(([,l,t])=>!box.some(o=>o.p!==p&&l<o.r+2&&l+w>o.l-2&&t<o.b+2&&t+H>o.t-2));
+  if(!at&&!sel)continue;const[k,l,t]=at||['a',p.x-w/2,up];
+  box.push({l,t,r:l+w,b:t+H});
+  front+=`<div class="tip ${k}${sel?' sel':''}" data-id="${esc(c.id)}" style="left:${l}px;top:${t}px;width:${w}px;height:${H}px;--t:${p.x-l-2}px">${pl?`<b>${esc(pl)}</b>`:''}<span>${esc(c.name)}</span></div>`;
+ }
+ tips.innerHTML=back+front;
+}
+function pinHtml(c,p,st){return`<div class="pin ${esc(st)}${S.sel===c.id?' sel':''}" data-id="${esc(c.id)}" style="left:${p.x}px;top:${p.y}px;--c:${esc(c.color||COLORS[0])}">${st==='got'?'✓':st==='sold'?'✕':''}</div>`}
+// まとめた印を押したら、中のサークルが全て入る大きさまで一度に拡大する
+function zoomCluster(cs){
+ const r=vp.getBoundingClientRect(),ps=cs.map(c=>onScreen(c,1)),xs=ps.map(p=>p.x),ys=ps.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const s=clampS(Math.max(S.tf.s*1.8,Math.min((r.width-110)/(x1-x0||1),(r.height-190)/(y1-y0||1),1.6)));
+ S.tf={s,x:r.width/2-(x0+x1)/2*s,y:r.height/2-(y0+y1)/2*s};applyTf();
+}
+// 小さい印は指で正確に押せないので、押した所から24px以内で一番近いサークルを開く
+function nearMk(cx,cy){
+ if(wide.matches)return;const r=vp.getBoundingClientRect(),x=cx-r.left-S.tf.x,y=cy-r.top-S.tf.y;let id,best=24;
+ for(const c of shown()){const p=onScreen(c,S.tf.s),d=Math.hypot(Math.max(0,Math.abs(p.x-x)-p.rx),Math.max(0,Math.abs(p.y-y)-p.ry));if(d<best){best=d;id=c.id}}
+ return id;
 }
 function drawDraft(){const el=marks.querySelector('.mk.ed');if(!el){renderMarks();return}const m=S.draft,w=m.w*S.W,h=m.h*S.H;Object.assign(el.style,{left:m.x*S.W+'px',top:m.y*S.H+'px',width:w+'px',height:h+'px',fontSize:Math.max(4,Math.min(w,h)*.75)+'px'})}
 
@@ -276,10 +354,12 @@ $('#pOk').onclick=async()=>{
  if(!sz||sz.w!==mk.w||sz.h!==mk.h)await saveSettings({size:{w:mk.w,h:mk.h}});
  toast('マーカーを保存しました');
 };
+function setDay(id){S.day=id;closeDetail();if(S.edit&&S.edit.day!==S.day)endPlace();remember();render();$('#list').scrollTop=0}
+$('#daySel').onchange=e=>{if(e.target.value)setDay(e.target.value)};
 document.addEventListener('click',e=>{
- const day=e.target.closest('[data-day]');if(day){S.day=day.dataset.day;closeDetail();if(S.edit&&S.edit.day!==S.day)endPlace();remember();render();return}
+ const day=e.target.closest('[data-day]');if(day){setDay(day.dataset.day);return}
  const f=e.target.closest('[data-f]');if(f){S.filter=f.dataset.f;renderList();return}
- if(e.target.closest('.tgl')){S.hide=!S.hide;remember();renderTgl();renderMarks();renderList();return}
+ const tg=e.target.closest('[data-tg]');if(tg){const k=tg.dataset.tg;S[k]=!S[k];remember();renderTgl();renderMarks();renderList();return}
  const stb=e.target.closest('[data-st]');
  if(stb){const id=stb.closest('li')?.dataset.id||S.sel;if(id)setStatus(id,stb.dataset.st);return}
  const li=e.target.closest('#list li[data-id]');if(li){const c=circle(li.dataset.id);openDetail(c.id);if(c.mk&&S.W&&matchMedia('(min-width:900px)').matches)focusMk(c.mk);return}
@@ -593,7 +673,7 @@ setInterval(()=>{if(!syncing)showStat()},30000);
 
 /* ===== 起動 ===== */
 (async()=>{
- try{const v=JSON.parse(localStorage.getItem('comitact.view')||'{}');S.day=v.day||null;S.view=v.view||'map';S.hide=v.hide===true}catch{}
+ S.paper=/Android|iPhone/.test(navigator.userAgent);try{const v=JSON.parse(localStorage.getItem('comitact.view')||'{}');S.day=v.day||null;S.view=v.view||'map';S.hide=v.hide===true;if(typeof v.paper==='boolean')S.paper=v.paper}catch{}
  render();
  try{idb=await openDb()}catch(e){emptyMap('データを保存できません','');return}
  for(const m of await iall('meta'))M[m.k]=m.v;

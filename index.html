@@ -22,6 +22,7 @@ a{color:var(--blue)}
 header{background:var(--hd);color:#fff;display:flex;align-items:center;gap:10px;padding:8px 10px}
 .brand{font-weight:900;font-size:20px;color:#141418;background:var(--y);padding:0 8px;border-radius:2px 6px 3px 5px;transform:rotate(-1.5deg);flex:none;line-height:1.35}
 #days{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none;padding:2px}
+#daySel{display:none;flex:1;min-height:48px;padding:0 10px;border-radius:10px;border:2px solid #fff;background:#fff;color:#141418;font-size:18px;font-weight:700;color-scheme:light}
 .chip{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #3a3a44;background:transparent;color:#fff;white-space:nowrap}
 .chip[aria-pressed=true]{background:#fff;color:#141418;border-color:#fff;font-weight:700}
 .chip small{opacity:.65;margin-left:4px}
@@ -33,7 +34,8 @@ header{background:var(--hd);color:#fff;display:flex;align-items:center;gap:10px;
 .sync.ok{background:#1f3a26;color:#bff5c9}
 .sync.warn,.sync.err{background:#5c1a22;color:#ffd9dd}
 .sync.busy{background:#3d3600;color:var(--y)}
-@media(max-width:420px){#days{order:3;flex-basis:100%}header{flex-wrap:wrap}.brand{margin-right:auto;font-size:17px}header{gap:6px}.ib{padding:0 9px;font-size:14px}.sync{font-size:12px}}
+@media(max-width:899.98px){#days{display:none}#daySel{display:block}}
+@media(max-width:420px){#daySel{order:3;flex-basis:100%}header{flex-wrap:wrap}.brand{margin-right:auto;font-size:17px}header{gap:6px}.ib{padding:0 9px;font-size:14px}.sync{font-size:12px}}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #mapPane,#listPane{position:relative;min-height:0}
 body[data-view=map] #listPane{display:none}
@@ -41,7 +43,7 @@ body[data-view=list] #mapPane{display:none}
 #vp{position:absolute;inset:0;overflow:hidden;touch-action:none;background:light-dark(#ececf0,#0b0b0e);cursor:grab;user-select:none;-webkit-user-select:none}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0;--k:1}
 #mapImg{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
-#marks{position:absolute;inset:0}
+#marks,#marks .inv{position:absolute;inset:0}
 .mk{position:absolute;border-radius:calc(3px*var(--k));background:color-mix(in srgb,var(--c) 52%,transparent);mix-blend-mode:multiply;cursor:pointer}
 .mk.got{background:var(--got);mix-blend-mode:normal;box-shadow:0 0 0 calc(1.5px*var(--k)) var(--got)}
 .mk.got::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;font-weight:900;color:#fff;line-height:1}
@@ -172,6 +174,63 @@ label.f input,label.f select{min-height:44px;border-radius:10px;border:1px solid
 #picVp{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #picImg{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;cursor:grab;-webkit-user-drag:none}
 #picX{position:absolute;right:10px;top:10px;width:48px;height:48px;border-radius:50%;border:1px solid #4a4a55;background:rgb(20 20 24/.85);color:#fff;font-size:20px}
+/* マップ上の印と吹き出し（スマートフォン）。拡大率に関係なく同じ大きさで出す */
+#tips{position:absolute;left:0;top:0;width:0;height:0}
+.pin{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;border-radius:50%;border:2px solid #141418;background:var(--c);display:grid;place-items:center;font-size:12px;font-weight:900;line-height:1;cursor:pointer}
+.pin.got{background:var(--got);color:#fff}
+.pin.sold{background:#d5d5da;color:#141418}
+.pin.sel{outline:3px solid var(--blue);outline-offset:2px}
+.pin.cl{width:30px;height:30px;background:#141418;color:#fff;border-color:#fff;outline:2px solid #141418;font-size:15px}
+.tip{position:absolute;display:flex;flex-direction:column;justify-content:center;padding:0 7px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.tip b,.tip span{overflow:hidden;text-overflow:ellipsis}
+.tip b{font-size:14px;line-height:17px}
+.tip span{font-size:12px;line-height:15px;font-weight:600}
+.tip::before{content:"";position:absolute;border:6px solid transparent}
+.tip.a::before{top:100%;left:calc(var(--t) - 6px);border-top-color:var(--ink)}
+.tip.b::before{bottom:100%;left:calc(var(--t) - 6px);border-bottom-color:var(--ink)}
+.tip.r::before{right:100%;top:calc(50% - 6px);border-right-color:var(--ink)}
+.tip.l::before{left:100%;top:calc(50% - 6px);border-left-color:var(--ink)}
+.tip.sel{background:var(--ink);color:var(--bg);z-index:1}
+@media(max-width:899.98px){#list .nm{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.35}}
+/* 電子ペーパー向け：色と濃淡に頼らず、白黒と形で見分ける。動きと影は使わない */
+:root[data-paper]{color-scheme:light;--bg:#fff;--ink:#000;--mute:#222;--line:#555;--card:#fff;--hd:#000;--y:#fff;--blue:#000;--red:#000;--got:#000}
+:root[data-paper] *,:root[data-paper] *::before,:root[data-paper] *::after{transition:none!important;animation:none!important;box-shadow:none!important}
+:root[data-paper] #vp{background:#fff}
+:root[data-paper] .ib{background:#000;color:#fff;border:1.5px solid #fff}
+:root[data-paper] #marks .inv{mix-blend-mode:difference}
+:root[data-paper] .mk{background:#fff;mix-blend-mode:normal}
+:root[data-paper] .mk.got{background:#fff;mix-blend-mode:normal;outline:calc(2px*var(--k)) solid #000}
+:root[data-paper] .mk.got::after{color:#000}
+:root[data-paper] .mk.sold{mix-blend-mode:normal;background:linear-gradient(to top right,transparent calc(50% - .08em),#000 calc(50% - .08em),#000 calc(50% + .08em),transparent calc(50% + .08em)),linear-gradient(to bottom right,transparent calc(50% - .08em),#000 calc(50% - .08em),#000 calc(50% + .08em),transparent calc(50% + .08em)),#fff}
+:root[data-paper] .inv .mk.sel{outline:calc(4px*var(--k)) solid #fff;outline-offset:calc(3px*var(--k))}
+:root[data-paper] .mk:not(.none).sel{outline:calc(4px*var(--k)) solid #000;outline-offset:calc(3px*var(--k))}
+:root[data-paper] .mk.ed{background:none;mix-blend-mode:normal;outline:calc(3px*var(--k)) solid #000}
+:root[data-paper] #key b:not(.got):not(.sold){background:#000}
+:root[data-paper] #key b.got,:root[data-paper] #key b.sold{outline:2px solid #000}
+:root[data-paper] #key,:root[data-paper] #mapTgl,:root[data-paper] #zoom button,:root[data-paper] #sheet,:root[data-paper] dialog{background:#fff;border:2px solid #000}
+:root[data-paper] #picDlg{border:0;background:#fff}
+:root[data-paper] dialog::backdrop{background:none}
+:root[data-paper] .pin{background:#000;border-color:#fff;outline:1px solid #000}
+:root[data-paper] .pin.got,:root[data-paper] .pin.sold{background:#fff;color:#000;border-color:#000;outline:0}
+:root[data-paper] .pin.cl{background:#000;outline:2px solid #000}
+:root[data-paper] .pin.sel{outline:4px solid #000;outline-offset:2px}
+:root[data-paper] .sw{background:#000}
+:root[data-paper] .sw.got,:root[data-paper] .sw.sold{background:#fff;color:#000;border:2px solid #000;display:grid;place-items:center;font-size:13px;font-weight:900}
+:root[data-paper] .sw.sold::after{content:"✕"}
+:root[data-paper] #list li.got{background:#fff}
+:root[data-paper] .sub{font-size:14px}
+:root[data-paper] .tag{background:#fff;color:#000;border:1.5px solid #000}
+:root[data-paper] .stb button{border:1.5px solid #000}
+:root[data-paper] .seg{border:1.5px solid #000}
+:root[data-paper] .seg button[aria-pressed=true].none{background:#000;color:#fff}
+:root[data-paper] nav button[aria-pressed=true]{background:#000;color:#fff}
+:root[data-paper] nav #addBot{border-left:1.5px solid #000}
+:root[data-paper] .big,:root[data-paper] .btn{border:1.5px solid #000}
+:root[data-paper] .links .melon{background:#fff;color:#000;border:1.5px solid #000}
+:root[data-paper] .tgl i{background:#fff;border:2px solid #000}
+:root[data-paper] .tgl i::after{background:#000;left:2px;top:2px;width:18px;height:18px}
+:root[data-paper] .tgl[aria-checked=true] i{background:#000}
+:root[data-paper] .tgl[aria-checked=true] i::after{background:#fff}
 @media(min-width:900px){
 main{grid-template-columns:minmax(0,1fr) 400px}
 body[data-view] #mapPane,body[data-view] #listPane{display:flex}
@@ -189,6 +248,7 @@ nav{display:none}
 <header>
 <span class="brand">Comitact</span>
 <div id="days" role="group" aria-label="参加日"></div>
+<select id="daySel" aria-label="参加日を選ぶ"></select>
 <button class="ib sync off" id="syncBtn" aria-label="Google ドライブと同期">ログイン</button>
 <button class="ib" id="undoBtn" aria-label="変更の履歴と取り消し" title="変更の履歴と取り消し" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3.5 8.5 8 13"/><path d="M4 8.5h10a5.5 5.5 0 0 1 0 11H8"/></svg></button>
 <button class="ib" id="dayBtn" aria-label="参加日とマップ">参加日</button>
@@ -196,15 +256,15 @@ nav{display:none}
 </header>
 <main>
 <section id="mapPane" aria-label="マップ">
-<div id="vp"><div id="stage"><img id="mapImg" alt="会場マップ"><div id="marks"></div></div></div>
+<div id="vp"><div id="stage"><img id="mapImg" alt="会場マップ"><div id="marks"></div></div><div id="tips"></div></div>
 <div id="key" aria-label="マーカーの状態"><span><b class="mk"></b>未チェック</span><span><b class="mk got"></b>確保</span><span><b class="mk sold"></b>完売</span></div>
 <div id="zoom"><button id="zIn" aria-label="拡大">＋</button><button id="zOut" aria-label="縮小">−</button><button id="zFit" aria-label="全体表示">⤢</button></div>
-<button class="tgl" id="mapTgl" role="switch" aria-checked="false"><i></i><span>確保済みを非表示</span><small></small></button>
+<button class="tgl" id="mapTgl" data-tg="hide" role="switch" aria-checked="false"><i></i><span>確保済みを非表示</span><small></small></button>
 <div id="placeBar"><p id="placeMsg"></p><button class="btn" id="pDel">マーカーを削除</button><button class="btn" id="pCancel">キャンセル</button><button class="btn pri" id="pOk">完了</button></div>
 <div id="mapEmpty" hidden><div><h2 id="meH"></h2><p id="meP"></p><div class="row" style="justify-content:center"><button class="big" id="meBtn"></button><button class="btn" id="meLogin" hidden>Google でログイン</button></div></div></div>
 </section>
 <section id="listPane" aria-label="サークル一覧">
-<div class="lh"><input id="q" type="search" placeholder="サークル名・場所・タイトルで検索" aria-label="検索"><div id="filters"></div><button class="tgl" role="switch" aria-checked="false"><i></i><span>確保済みを非表示</span><small></small></button><div id="sum" aria-label="この日の価格の合計"></div></div>
+<div class="lh"><input id="q" type="search" placeholder="サークル名・場所・タイトルで検索" aria-label="検索"><div id="filters"></div><button class="tgl" data-tg="hide" role="switch" aria-checked="false"><i></i><span>確保済みを非表示</span><small></small></button><div id="sum" aria-label="この日の価格の合計"></div></div>
 <ul id="list"></ul>
 </section>
 </main>
@@ -243,6 +303,7 @@ nav{display:none}
 <ul id="dayList"></ul>
 <form id="dayAdd" class="row" style="margin:0;padding:0"><input id="d-new" type="text" placeholder="例：1日目 東" aria-label="新しい参加日の名前" style="flex:1 1 180px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><button class="btn pri">追加</button></form>
 <label class="btn fl" style="justify-self:start">ファイルから読み込む<input type="file" id="importFile" accept=".json,application/json"></label>
+<button class="tgl" data-tg="paper" role="switch" aria-checked="false"><i></i><span>白黒でくっきり表示（電子ペーパー向け）</span></button>
 <div class="acts"><button class="btn" id="logout" style="margin-right:auto">ログアウト</button><button class="btn" id="dayClose">閉じる</button></div>
 </div>
 </dialog>
