@@ -99,7 +99,9 @@ nav #addBot{color:#141418;background:var(--y);font-weight:800}
 #sheet .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 8px}
 #sheet h2{font-size:19px;line-height:1.35;margin:6px 40px 2px 0;overflow-wrap:anywhere}
 #sheet .meta{color:var(--mute);font-size:14px;margin:0}
-#sheet img{display:block;width:100%;max-height:min(280px,30dvh);object-fit:contain;background:var(--card);border-radius:10px;margin:0 0 12px}
+#sheet img{display:block;width:100%;max-height:min(280px,30dvh);object-fit:contain;background:var(--card);border-radius:10px;margin:0}
+.pic{position:relative;display:block;width:100%;padding:0;margin:0 0 12px;border:0;border-radius:10px;background:none;cursor:zoom-in}
+.pic::after{content:"⤢";position:absolute;right:8px;bottom:8px;width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:rgb(20 20 24/.72);color:#fff;font-size:17px;line-height:1}
 .items{list-style:none;margin:10px 0 0;padding:0;font-size:14px;line-height:1.45}
 .items li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid var(--line)}
 .items span{overflow-wrap:anywhere}
@@ -151,6 +153,10 @@ label.f input,label.f select{min-height:44px;border-radius:10px;border:1px solid
 .fl input{position:absolute;inset:0;opacity:0;cursor:pointer}
 #toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--hd);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
 #toast.on{opacity:1}
+#picDlg{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;background:rgb(10 10 13/.94);overflow:hidden}
+#picVp{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#picImg{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;cursor:grab;-webkit-user-drag:none}
+#picX{position:absolute;right:10px;top:10px;width:48px;height:48px;border-radius:50%;border:1px solid #4a4a55;background:rgb(20 20 24/.85);color:#fff;font-size:20px}
 @media(min-width:900px){
 main{grid-template-columns:minmax(0,1fr) 400px}
 body[data-view] #mapPane,body[data-view] #listPane{display:flex}
@@ -222,6 +228,7 @@ nav{display:none}
 </div>
 </dialog>
 <dialog id="acctDlg"><div class="dlg"><h2>アカウントの切り替え</h2><p id="acctMsg" style="margin:0"></p><div class="acts"><button class="btn" id="acctNo">キャンセル</button><button class="btn pri" id="acctOk">切り替える</button></div></div></dialog>
+<dialog id="picDlg" aria-label="画像の拡大表示"><div id="picVp"><img id="picImg" alt="" draggable="false"></div><button id="picX" aria-label="閉じる">✕</button></dialog>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>
 </body>

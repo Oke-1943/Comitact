@@ -168,7 +168,7 @@ function renderSheet(){
  const html=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未登録')} · ${esc(day?.name||'')}${c.melon&&!mu?'<span class="tag">メロン委託あり</span>':''}</p>${c.title?itemsHtml(c.title):''}
  <label class="price"><span>価格</span><input id="s-price" data-id="${esc(c.id)}" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="未入力"><span>円</span></label>
  <div class="seg">${['none','got','sold'].map(k=>`<button class="${k}" data-st="${k}" aria-pressed="${st===k}">${ST[k]}</button>`).join('')}</div>
- ${iu?`<img src="${esc(iu)}" alt="${esc(c.name)}の画像">`:c.img?'<p class="meta">画像を同期しています…</p>':''}
+ ${iu?`<button class="pic" data-act="pic" aria-label="画像を大きく表示"><img src="${esc(iu)}" alt="${esc(c.name)}の画像"></button>`:c.img?'<p class="meta">画像を同期しています…</p>':''}
  ${mu||xu?`<div class="links">${mu?`<a class="btn melon" href="${esc(mu)}" target="_blank" rel="noopener">メロンブックス</a>`:''}${xu?`<a class="btn x" href="${esc(xu)}" target="_blank" rel="noopener">X</a>`:''}</div>`:''}
  <div class="tools"><button class="btn" data-act="edit">編集</button><button class="btn" data-act="place">${c.mk?'マーカーを調整':'マップに配置'}</button>${c.mk?'<button class="btn" data-act="show">マップで表示</button>':''}<button class="btn warn" data-act="del">削除</button></div>`;
  // 価格の入力中に同期などで描き直しても、打ちかけの値とカーソルを残す
@@ -206,6 +206,7 @@ document.addEventListener('click',e=>{
  const a=e.target.closest('[data-act]');if(!a||!a.dataset.act)return;const c=circle(S.sel),act=a.dataset.act;
  if(act==='days')openDays();
  else if(act==='map')pickMap(S.day);
+ else if(act==='pic')openPic(a.querySelector('img').src,c.name);
  else if(act==='edit')openForm(c);
  else if(act==='place')startPlace(c);
  else if(act==='show'){S.view='map';render();if(S.W)focusMk(c.mk);else S.pendingFocus=c.id}
@@ -222,10 +223,50 @@ $('#sheetBody').addEventListener('change',e=>{
  const go=()=>patchRec(id,{price});pressing?released.push(go):go();
 });
 $('#sheetBody').addEventListener('keydown',e=>{if(e.target.id==='s-price'&&e.key==='Enter'&&!e.isComposing)e.target.blur()});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.edit)endPlace();else closeDetail()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){if(S.edit)endPlace();else closeDetail()}});
 $('#tMap').onclick=()=>{S.view='map';remember();render();if(S.W&&!S.tfs[S.day])fit()};
 $('#tList').onclick=()=>{S.view='list';remember();render()};
 $('#q').addEventListener('input',e=>{S.q=e.target.value;renderList()});
+
+/* ===== 画像の拡大表示 ===== */
+const pd=$('#picDlg'),pv=$('#picVp'),pi=$('#picImg'),PP=new Map();
+let V={x:0,y:0,s:1},pg=null,lastTap=null;
+const picFit=()=>Math.min(pv.clientWidth/pi.naturalWidth,pv.clientHeight/pi.naturalHeight);
+function picSet(x,y,s){
+ const lo=picFit();s=Math.max(lo,Math.min(s,Math.max(3,lo*6)));
+ // 画面より小さい向きは中央に置き、大きい向きは端が画面の内側に入らないようにする
+ const lim=(p,size,view)=>size<=view?(view-size)/2:Math.min(0,Math.max(view-size,p));
+ V={s,x:lim(x,pi.naturalWidth*s,pv.clientWidth),y:lim(y,pi.naturalHeight*s,pv.clientHeight)};
+ pi.style.transform=`translate(${V.x}px,${V.y}px) scale(${V.s})`;
+}
+function picZoom(s,cx,cy,from=V){const lo=picFit();s=Math.max(lo,Math.min(s,Math.max(3,lo*6)));picSet(cx-(cx-from.x)/from.s*s,cy-(cy-from.y)/from.s*s,s)}
+// 縦長の画像は、全体を収めると細くなるので、横幅に合わせて上端から見せる
+function picStart(){if(!pi.naturalWidth||!pd.open)return;const lo=picFit(),w=Math.min(pv.clientWidth,900);picSet(0,0,pi.naturalWidth*lo<w*.5?w/pi.naturalWidth:lo)}
+function openPic(src,name){pi.alt=name+'の画像';PP.clear();pg=lastTap=null;pi.style.visibility='hidden';pd.showModal();pi.onload=()=>{picStart();pi.style.visibility=''};pi.src=src}
+const mid=()=>{const[a,b]=[...PP.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+pv.addEventListener('pointerdown',e=>{
+ if(e.button)return;pv.setPointerCapture(e.pointerId);PP.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(PP.size===1)pg={x:e.clientX,y:e.clientY,v:{...V},moved:false,on:e.target===pi};
+ else if(PP.size===2)pg={m:mid(),v:{...V},moved:true};
+});
+pv.addEventListener('pointermove',e=>{
+ if(!PP.has(e.pointerId)||!pg)return;PP.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pg.m){if(PP.size<2)return;const m=mid();picZoom(pg.v.s*m.d/pg.m.d,m.x,m.y,{...pg.v,x:pg.v.x+m.x-pg.m.x,y:pg.v.y+m.y-pg.m.y});return}
+ const dx=e.clientX-pg.x,dy=e.clientY-pg.y;if(Math.hypot(dx,dy)>6)pg.moved=true;if(pg.moved)picSet(pg.v.x+dx,pg.v.y+dy,pg.v.s);
+});
+function picEnd(e){
+ if(!PP.delete(e.pointerId))return;
+ if(PP.size===1){const[p]=[...PP.values()];pg={x:p.x,y:p.y,v:{...V},moved:true};return}
+ const G=pg;if(PP.size)return;pg=null;if(!G||G.moved||e.type==='pointercancel'){lastTap=null;return}
+ if(!G.on){pd.close();return}
+ const t={at:Date.now(),x:e.clientX,y:e.clientY};
+ if(lastTap&&t.at-lastTap.at<350&&Math.hypot(t.x-lastTap.x,t.y-lastTap.y)<40){lastTap=null;const lo=picFit();picZoom(V.s>lo*1.4?lo:Math.max(lo*2.5,1),t.x,t.y)}
+ else lastTap=t;
+}
+pv.addEventListener('pointerup',picEnd);pv.addEventListener('pointercancel',picEnd);
+pv.addEventListener('wheel',e=>{e.preventDefault();picZoom(V.s*Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+$('#picX').onclick=()=>pd.close();
+addEventListener('resize',picStart);
 
 /* ===== 登録フォーム ===== */
 const fd=$('#formDlg');let editing=null,pickedFile=null;
