@@ -30,12 +30,13 @@ header{background:var(--hd);color:#fff;display:flex;align-items:center;gap:10px;
 #undoBtn{display:grid;place-items:center;padding:0}
 #undoBtn:disabled{opacity:.35;cursor:default}
 #addTop{display:none;background:var(--y);color:#141418;font-weight:800}
-.sync{font-size:13px;white-space:nowrap}
+/* 幅は一番長い「再ログイン」に合わせて固定し、状態が変わっても動かさない。時刻は2行目に出す */
+.ib.sync{width:78px;padding:0;font-size:13px;line-height:1.25;white-space:pre;text-align:center}
 .sync.ok{background:#1f3a26;color:#bff5c9}
 .sync.warn,.sync.err{background:#5c1a22;color:#ffd9dd}
 .sync.busy{background:#3d3600;color:var(--y)}
 @media(max-width:899.98px){#days{display:none}#daySel{display:block}}
-@media(max-width:420px){#daySel{order:3;flex-basis:100%}header{flex-wrap:wrap}.brand{margin-right:auto;font-size:17px}header{gap:6px}.ib{padding:0 9px;font-size:14px}.sync{font-size:12px}}
+@media(max-width:420px){#daySel{order:3;flex-basis:100%}header{flex-wrap:wrap}.brand{margin-right:auto;font-size:17px}header{gap:6px}.ib{padding:0 9px;font-size:14px}.ib.sync{width:66px;font-size:12px}}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-height:0}
 #mapPane,#listPane{position:relative;min-height:0}
 body[data-view=map] #listPane{display:none}

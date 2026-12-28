@@ -560,7 +560,7 @@ function showStat(){
  if(!navigator.onLine)return setStat('オフライン','off');
  if(!tokOk())return setStat('再ログイン','warn');
  if(S.syncErr)return setStat('同期エラー','err');
- setStat(M.lastSync?'同期済み '+new Date(M.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'同期','ok');
+ setStat(M.lastSync?'同期済み\n'+new Date(M.lastSync).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'同期','ok');
 }
 function loadGis(){return window.google?.accounts?.oauth2?Promise.resolve():new Promise((res,rej)=>{if(!navigator.onLine)return rej(new Error('オフラインのためログインできません'));const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=res;s.onerror=()=>rej(new Error('Google ログインを読み込めませんでした'));document.head.append(s)})}
 function initTc(){if(tc||!window.google?.accounts?.oauth2)return;tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:()=>{}})}
