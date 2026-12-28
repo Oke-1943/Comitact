@@ -1,7 +1,7 @@
 'use strict';
 {
 /* ===== 設定 ===== */
-const CLIENT_ID = '224599543581-r3jf5bpfse5ov5sb50485dcmeskgu3m6.apps.googleusercontent.com';
+const CLIENT_ID = '727355417378-cp9odln61hmmu2pf71evgfv7mv855cb6.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER = 'Comitact';
 const DATAFILE = 'comitact-data.json';
@@ -534,6 +534,10 @@ async function syncOnce(){
  const me=(await api('about?fields=user(emailAddress)')).user.emailAddress;
  if(M.email&&M.email!==me){if(!await confirmSwitch(M.email,me))throw new Error('アカウントの切り替えをキャンセルしました');await resetLocal()}
  if(M.email!==me)await setMeta('email',me);
+ // クライアントIDが変わると、前のIDで作ったドライブのファイルは開けない。端末のデータは残し、ファイルの記録だけを消して上げ直す
+ if(M.clientId!==CLIENT_ID){
+  for(const im of await iall('imgs'))if(im.driveId){im.driveId=null;await iput('imgs',im)}
+  await setMeta('folderId',null);await setMeta('fileId',null);await setMeta('clientId',CLIENT_ID)}
  // 2. フォルダとデータファイル
  if(!M.folderId)await setMeta('folderId',await findFile(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder'`)||(await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:FOLDER,mimeType:'application/vnd.google-apps.folder'})})).id);
  if(!M.fileId)await setMeta('fileId',await findFile(`name='${DATAFILE}' and '${M.folderId}' in parents`));
