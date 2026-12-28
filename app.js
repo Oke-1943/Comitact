@@ -24,6 +24,11 @@ const curDay = () => S.days.find(d => d.id === S.day);
 const circle = id => S.circles.find(c => c.id === id);
 function normX(v){v=v.trim();if(!v)return'';if(/^@?[A-Za-z0-9_]{1,15}$/.test(v))return'https://x.com/'+v.replace(/^@/,'');if(/^(www\.)?(x|twitter)\.com\//i.test(v))return'https://'+v;return v}
 function normU(v){v=v.trim();if(/^www\./i.test(v))return'https://'+v;return v}
+const yen = n => n.toLocaleString('ja-JP')+'円';
+// 「３，０００円」のような入力も数値にする。空は null、数値にできないものは undefined
+function parseYen(v){v=v.normalize('NFKC').replace(/[\s,、¥\\円]/g,'');return v===''?null:/^\d{1,7}$/.test(v)?+v:undefined}
+// 完売は買えないので合計に入れない
+function daySum(id){let all=0,got=0;for(const c of S.circles)if(c.day===id&&c.price&&c.status!=='sold'){all+=c.price;if(c.status==='got')got+=c.price}return{all,got}}
 function remember(){try{localStorage.setItem('comitact.view',JSON.stringify({day:S.day,view:S.view}))}catch{}}
 
 /* ===== IndexedDB（端末内の保存） ===== */
@@ -148,20 +153,31 @@ function renderList(){
  const all=S.circles.filter(c=>c.day===S.day),cnt={all:all.length,none:0,got:0,sold:0,nomk:0};
  for(const c of all){cnt[c.status||'none']++;if(!c.mk)cnt.nomk++}
  $('#filters').innerHTML=FILTERS.map(([k,l])=>`<button data-f="${k}" aria-pressed="${S.filter===k}">${l} ${cnt[k]}</button>`).join('');
+ const sum=daySum(S.day);
+ $('#sum').innerHTML=`<span>合計<b>${yen(sum.all)}</b></span><span>確保<b>${yen(sum.got)}</b></span><span>残り<b>${yen(sum.all-sum.got)}</b></span>`;
  const q=S.q.trim().toLowerCase();
  const rows=all.filter(c=>(S.filter==='all'||(S.filter==='nomk'?!c.mk:(c.status||'none')===S.filter))&&(!q||[c.name,c.place,c.title].join(' ').toLowerCase().includes(q))).sort(cmp);
- $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='sold'?'sold':''}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nm">${esc(c.name)}${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未登録')}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
+ $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='none'?'':st}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nm">${esc(c.name)}${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未登録')}${c.price!=null?` · <b class="yen">${yen(c.price)}</b>`:''}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
 }
+// 「品名 1000円 / 品名 各 500円」と書かれたタイトルは、品名と価格に分けて並べる
+function itemsHtml(t){return'<ul class="items">'+t.split(' / ').map(x=>{const m=x.match(/^(.+?)\s+((?:各\s*)?[\d,]+円)$/);return m?`<li><span>${esc(m[1])}</span><b>${esc(m[2])}</b></li>`:`<li><span>${esc(x)}</span></li>`}).join('')+'</ul>'}
+let sheetHtml='';
 function renderSheet(){
  const c=circle(S.sel);if(!c){closeDetail();return}
  const st=c.status||'none',mu=safe(c.melonUrl),xu=safe(c.xUrl),day=S.days.find(d=>d.id===c.day),iu=imgURL(c.img);
- $('#sheetBody').innerHTML=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未登録')} · ${esc(day?.name||'')}</p>${c.title?`<p style="margin:0 0 6px;font-weight:600">${esc(c.title)}</p>`:''}${iu?`<img src="${esc(iu)}" alt="${esc(c.name)}の画像">`:c.img?'<p class="meta">画像を同期しています…</p>':''}
+ const html=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未登録')} · ${esc(day?.name||'')}${c.melon&&!mu?'<span class="tag">メロン委託あり</span>':''}</p>${c.title?itemsHtml(c.title):''}
+ <label class="price"><span>価格</span><input id="s-price" data-id="${esc(c.id)}" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="未入力"><span>円</span></label>
  <div class="seg">${['none','got','sold'].map(k=>`<button class="${k}" data-st="${k}" aria-pressed="${st===k}">${ST[k]}</button>`).join('')}</div>
- <div class="row">${c.melon?(mu?`<a class="btn" href="${esc(mu)}" target="_blank" rel="noopener">メロンブックス</a>`:'<span class="btn" style="cursor:default">メロンブックス委託あり</span>'):'<span class="btn" style="cursor:default;color:var(--mute)">メロンブックス委託なし</span>'}${xu?`<a class="btn" href="${esc(xu)}" target="_blank" rel="noopener">X</a>`:''}</div>
- <div class="row"><button class="btn" data-act="edit">編集</button><button class="btn" data-act="place">${c.mk?'マーカーを調整':'マップに配置'}</button>${c.mk?'<button class="btn" data-act="show">マップで表示</button>':''}<button class="btn warn" data-act="del">削除</button></div>`;
+ ${iu?`<img src="${esc(iu)}" alt="${esc(c.name)}の画像">`:c.img?'<p class="meta">画像を同期しています…</p>':''}
+ ${mu||xu?`<div class="links">${mu?`<a class="btn melon" href="${esc(mu)}" target="_blank" rel="noopener">メロンブックス</a>`:''}${xu?`<a class="btn x" href="${esc(xu)}" target="_blank" rel="noopener">X</a>`:''}</div>`:''}
+ <div class="tools"><button class="btn" data-act="edit">編集</button><button class="btn" data-act="place">${c.mk?'マーカーを調整':'マップに配置'}</button>${c.mk?'<button class="btn" data-act="show">マップで表示</button>':''}<button class="btn warn" data-act="del">削除</button></div>`;
+ // 価格の入力中に同期などで描き直しても、打ちかけの値とカーソルを残す
+ const old=$('#s-price'),typing=old&&old===document.activeElement&&old.dataset.id===c.id?{v:old.value,a:old.selectionStart,b:old.selectionEnd}:null;
+ if(html!==sheetHtml){$('#sheetBody').innerHTML=html;sheetHtml=html;if(typing){const n=$('#s-price');n.value=typing.v;n.focus({preventScroll:true});n.setSelectionRange(typing.a,typing.b)}}
+ if(!typing)$('#s-price').value=c.price!=null?c.price.toLocaleString('ja-JP'):'';
 }
-function openDetail(id){S.sel=id;renderSheet();$('#sheet').classList.add('open');renderMarks();const c=circle(id);if(c?.mk&&S.W&&c.day===S.day&&!matchMedia('(min-width:900px)').matches){const r=vp.getBoundingClientRect(),cy=(c.mk.y+c.mk.h/2)*S.H*S.tf.s+S.tf.y,cx=(c.mk.x+c.mk.w/2)*S.W*S.tf.s+S.tf.x;if(cy>r.height*.3){S.tf={...S.tf,y:S.tf.y-(cy-r.height*.2),x:S.tf.x+(r.width/2-cx)};applyTf()}}}
-function closeDetail(){if(!S.sel)return;S.sel=null;$('#sheet').classList.remove('open');renderMarks()}
+function openDetail(id){if(S.sel!==id)$('#sheet').scrollTop=0;S.sel=id;renderSheet();$('#sheet').classList.add('open');renderMarks();const c=circle(id);if(c?.mk&&S.W&&c.day===S.day&&!matchMedia('(min-width:900px)').matches){const r=vp.getBoundingClientRect(),cy=(c.mk.y+c.mk.h/2)*S.H*S.tf.s+S.tf.y,cx=(c.mk.x+c.mk.w/2)*S.W*S.tf.s+S.tf.x;if(cy>r.height*.3){S.tf={...S.tf,y:S.tf.y-(cy-r.height*.2),x:S.tf.x+(r.width/2-cx)};applyTf()}}}
+function closeDetail(){if(!S.sel)return;$('#s-price')?.blur();S.sel=null;$('#sheet').classList.remove('open');renderMarks()}
 
 /* ===== 操作 ===== */
 function setStatus(id,st){const c=circle(id);if(!c)return;const v=(c.status||'none')===st&&st!=='none'?'none':st;patchRec(id,{status:v})}
@@ -196,6 +212,16 @@ document.addEventListener('click',e=>{
  else if(act==='del')arm(a,()=>{closeDetail();delRec(c.id);toast('削除しました')});
 });
 $('#sheetX').onclick=closeDetail;
+// 価格欄から直接ほかのボタンを押したとき、押している間に描き直すとその操作が消える。指を離すまで保存を待つ。
+let pressing=false,released=[];
+addEventListener('pointerdown',()=>{pressing=true},true);
+for(const t of['pointerup','pointercancel'])addEventListener(t,()=>{pressing=false;const f=released;released=[];setTimeout(()=>f.forEach(x=>x()))},true);
+$('#sheetBody').addEventListener('change',e=>{
+ if(e.target.id!=='s-price')return;const id=e.target.dataset.id,price=parseYen(e.target.value);
+ if(price===undefined){toast('価格は数字で入力してください');e.target.value=circle(id)?.price?.toLocaleString('ja-JP')??'';return}
+ const go=()=>patchRec(id,{price});pressing?released.push(go):go();
+});
+$('#sheetBody').addEventListener('keydown',e=>{if(e.target.id==='s-price'&&e.key==='Enter'&&!e.isComposing)e.target.blur()});
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(S.edit)endPlace();else closeDetail()}});
 $('#tMap').onclick=()=>{S.view='map';remember();render();if(S.W&&!S.tfs[S.day])fit()};
 $('#tList').onclick=()=>{S.view='list';remember();render()};
@@ -210,7 +236,7 @@ function openForm(c){
  const v=c||{day:S.day,color:S.settings.lastColor||COLORS[0]};
  $('#formH').textContent=c?'サークルを編集':'サークルを追加';
  $('#f-day').innerHTML=S.days.map(d=>`<option value="${esc(d.id)}"${d.id===(v.day||S.day)?' selected':''}>${esc(d.name||'無題')}</option>`).join('');
- $('#f-name').value=v.name||'';$('#f-place').value=v.place||'';$('#f-title').value=v.title||'';$('#f-melon').checked=!!v.melon;$('#f-melonUrl').value=v.melonUrl||'';$('#f-x').value=v.xUrl||'';$('#f-img').value='';$('#f-noimg').checked=false;
+ $('#f-name').value=v.name||'';$('#f-place').value=v.place||'';$('#f-title').value=v.title||'';$('#f-price').value=v.price!=null?v.price.toLocaleString('ja-JP'):'';$('#f-melon').checked=!!v.melon;$('#f-melonUrl').value=v.melonUrl||'';$('#f-x').value=v.xUrl||'';$('#f-img').value='';$('#f-noimg').checked=false;
  const col=v.color||COLORS[0];for(const r of document.getElementsByName('color'))r.checked=r.value===col;
  const p=$('#f-prev'),u=imgURL(c?.img);if(u){p.src=u;p.style.display='block'}else{p.removeAttribute('src');p.style.display='none'}
  $('#f-noimg').parentElement.style.display=c?.img?'':'none';
@@ -222,7 +248,8 @@ $('#fCancel').onclick=()=>fd.close();
 $('#form').addEventListener('submit',async e=>{
  e.preventDefault();const mode=e.submitter?.value||'save';
  const name=$('#f-name').value.trim();if(!name){toast('サークル名を入力してください');$('#f-name').focus();return}
- const data={name,place:$('#f-place').value.trim(),title:$('#f-title').value.trim(),melon:$('#f-melon').checked,melonUrl:normU($('#f-melonUrl').value),xUrl:normX($('#f-x').value),day:$('#f-day').value,color:(document.querySelector('[name=color]:checked')||{}).value||COLORS[0]};
+ const price=parseYen($('#f-price').value);if(price===undefined){toast('価格は数字で入力してください');$('#f-price').focus();return}
+ const data={name,price,place:$('#f-place').value.trim(),title:$('#f-title').value.trim(),melon:$('#f-melon').checked,melonUrl:normU($('#f-melonUrl').value),xUrl:normX($('#f-x').value),day:$('#f-day').value,color:(document.querySelector('[name=color]:checked')||{}).value||COLORS[0]};
  for(const k of['melonUrl','xUrl'])if(data[k]&&!safe(data[k])){toast((k==='xUrl'?'X':'メロンブックス')+'の URL は https:// で始めてください');return}
  const btns=[$('#fSave'),$('#fPlace')];btns.forEach(b=>b.disabled=true);
  try{
@@ -246,7 +273,7 @@ $('#addTop').onclick=$('#addBot').onclick=()=>openForm(null);
 const dd=$('#dayDlg');
 function openDays(){renderDayList();dd.showModal()}
 function renderDayList(){
- $('#dayList').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<li data-d="${esc(d.id)}"><div class="r"><input type="text" value="${esc(d.name||'')}" aria-label="参加日の名前" data-rename></div><div class="r"><label class="btn fl">${d.map?'マップを変更':'マップ画像を選ぶ'}<input type="file" accept="image/*" data-map></label><span style="color:var(--mute);font-size:14px">${n}件</span><button class="btn warn" data-deld style="margin-left:auto">削除</button></div></li>`}).join('')||'<li class="empty" style="border:0">参加日がありません</li>';
+ $('#dayList').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<li data-d="${esc(d.id)}"><div class="r"><input type="text" value="${esc(d.name||'')}" aria-label="参加日の名前" data-rename></div><div class="r"><label class="btn fl">${d.map?'マップを変更':'マップ画像を選ぶ'}<input type="file" accept="image/*" data-map></label><span style="color:var(--mute);font-size:14px">${n}件 · 合計 ${yen(daySum(d.id).all)}</span><button class="btn warn" data-deld style="margin-left:auto">削除</button></div></li>`}).join('')||'<li class="empty" style="border:0">参加日がありません</li>';
 }
 $('#dayList').addEventListener('change',e=>{
  const li=e.target.closest('[data-d]');if(!li)return;const id=li.dataset.d;
