@@ -271,6 +271,53 @@ async function setMap(dayId,file){
  catch(err){toast('読み込めませんでした：'+(err?.message||err))}
 }
 
+/* ===== ファイルからの読み込み ===== */
+// 形式：{comitact:1, days:[{id,name,map}], circles:[{id,day,name,place,title,melon,melonUrl,xUrl,color,mk,img}], images:{id:dataURL}}
+// 前回読み込んだ値を src に残し、アプリで変えていない項目だけを新しい値にする。確保・完売と削除はそのまま残す。
+const IDRE=/^[\w-]{1,80}$/,STR=['name','place','title','melonUrl','xUrl'];
+function cleanMk(m){return m&&['x','y','w','h'].every(k=>Number.isFinite(m[k])&&m[k]>=0&&m[k]<=1)?{x:m.x,y:m.y,w:m.w,h:m.h}:null}
+function cleanRec(r,kind,dayIds,imgIds){
+ if(!r||!IDRE.test(r.id||''))throw new Error('ID が正しくないデータがあります');
+ const pic=v=>imgIds.has(v)?v:null;
+ if(kind==='day')return{name:String(r.name||'無題'),map:pic(r.map)};
+ if(!dayIds.has(r.day))throw new Error('参加日のないサークルがあります');
+ const o={day:r.day,melon:!!r.melon,color:COLORS.includes(r.color)?r.color:COLORS[0],mk:cleanMk(r.mk),img:pic(r.img)};
+ for(const k of STR)o[k]=String(r[k]??'');
+ return o;
+}
+function mergeRec(id,kind,v,n){
+ const l=R.get(id),same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+ if(l?.del)return null;
+ if(!l)return{id,kind,...(kind==='day'?{order:Math.max(0,...S.days.map(d=>d.order||0))+1+n}:{status:'none',created:Date.now()+n}),...v,src:v};
+ const src=l.src||{},p={};
+ for(const k of Object.keys(v))if(!same(v[k],src[k])&&same(l[k],src[k]))p[k]=v[k];
+ return Object.keys(p).length||!same(v,src)?{...l,...p,src:v}:null;
+}
+async function importFile(file){
+ let d;try{d=JSON.parse(await file.text())}catch{throw new Error('Comitact のファイルではありません')}
+ if(d?.comitact!==1||!Array.isArray(d.days)||!Array.isArray(d.circles))throw new Error('Comitact のファイルではありません');
+ const pics=Object.entries(d.images||{}).filter(([id,u])=>IDRE.test(id)&&/^data:image\/(png|jpeg|webp);base64,/.test(u)),imgIds=new Set(pics.map(p=>p[0])),dayIds=new Set(d.days.map(x=>x?.id));
+ const out=[];let add=0,upd=0;
+ for(const[kind,list]of[['day',d.days],['circle',d.circles]])list.forEach((r,n)=>{
+  if(kind==='circle'&&R.get(r?.day)?.del)return; // 削除した参加日のサークルは戻さない
+  const isNew=!R.has(r?.id),m=mergeRec(r?.id,kind,cleanRec(r,kind,dayIds,imgIds),n);
+  if(m){out.push(m);if(kind==='circle')isNew?add++:upd++}
+ });
+ const used=new Set(out.flatMap(r=>[r.map,r.img]).filter(Boolean));
+ // 画像より先に R へ入れる（同時に動いた同期に、使われていない画像として消されないように）
+ const now=Date.now();for(const r of out){r.u=now;R.set(r.id,r)}
+ for(const[id,u]of pics)if(used.has(id)&&!(await iget('imgs',id)))await iput('imgs',{id,blob:await(await fetch(u)).blob(),driveId:null});
+ await tx('recs','readwrite',s=>{for(const r of out)s.put(r)});
+ derive();render();queueSync();
+ return{add,upd};
+}
+$('#importFile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ toast('読み込み中…');
+ try{const{add,upd}=await importFile(f);renderDayList();toast(add||upd?`サークルを ${add}件追加、${upd}件更新しました`:'新しい内容はありませんでした')}
+ catch(err){toast('読み込めませんでした：'+(err?.message||err))}
+};
+
 /* ===== Google ドライブ同期 ===== */
 let tok=null,tc=null,syncing=false,again=false,qt=null;
 try{const t=JSON.parse(localStorage.getItem('comitact.tok')||'null');if(t&&t.exp>Date.now())tok=t}catch{}
