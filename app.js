@@ -15,7 +15,7 @@ const COLORS = ['#ffe600','#ff6fae','#4fd1ff','#6ee87a','#ffa53d','#b48cff'];
 const CNAMES = ['イエロー','ピンク','ブルー','グリーン','オレンジ','パープル'];
 const ST = {none:'未チェック', got:'確保', sold:'完売'};
 const DEF = {w:.03, h:.02};
-const S = {days:[], circles:[], settings:{}, day:null, view:'map', filter:'all', q:'', sel:null, edit:null, draft:null, tf:{x:0,y:0,s:1}, W:0, H:0, tfs:{}, loaded:false};
+const S = {days:[], circles:[], settings:{}, day:null, view:'map', filter:'all', hide:false, q:'', sel:null, edit:null, draft:null, tf:{x:0,y:0,s:1}, W:0, H:0, tfs:{}, loaded:false};
 const vp = $('#vp'), stage = $('#stage'), img = $('#mapImg'), marks = $('#marks');
 let tt; function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
 function arm(btn,fn){if(btn.classList.contains('armed')){fn();return}const t=btn.textContent;btn.classList.add('armed');btn.textContent='もう一度押して削除';setTimeout(()=>{btn.classList.remove('armed');btn.textContent=t},3000)}
@@ -29,7 +29,7 @@ const yen = n => n.toLocaleString('ja-JP')+'円';
 function parseYen(v){v=v.normalize('NFKC').replace(/[\s,、¥\\円]/g,'');return v===''?null:/^\d{1,7}$/.test(v)?+v:undefined}
 // 完売は買えないので合計に入れない
 function daySum(id){let all=0,got=0;for(const c of S.circles)if(c.day===id&&c.price&&c.status!=='sold'){all+=c.price;if(c.status==='got')got+=c.price}return{all,got}}
-function remember(){try{localStorage.setItem('comitact.view',JSON.stringify({day:S.day,view:S.view}))}catch{}}
+function remember(){try{localStorage.setItem('comitact.view',JSON.stringify({day:S.day,view:S.view,hide:S.hide}))}catch{}}
 
 /* ===== IndexedDB（端末内の保存） ===== */
 let idb;
@@ -191,10 +191,15 @@ function render(){
  if(S.loaded&&!S.days.find(d=>d.id===S.day))S.day=S.days[0]?.id||null;
  document.body.dataset.view=S.view;
  $('#tMap').setAttribute('aria-pressed',S.view==='map');$('#tList').setAttribute('aria-pressed',S.view==='list');
- renderDays();renderMap();renderList();if(S.sel)renderSheet();
+ renderDays();renderTgl();renderMap();renderList();if(S.sel)renderSheet();
 }
 function renderDays(){
  $('#days').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<button class="chip" data-day="${esc(d.id)}" aria-pressed="${d.id===S.day}">${esc(d.name||'無題')}<small>${n}</small></button>`}).join('');
+}
+// 「確保済みを非表示」のスイッチ。この端末だけの表示の設定で、確保の記録や合計は変えない
+function renderTgl(){
+ const n=S.circles.filter(c=>c.day===S.day&&c.status==='got').length;
+ for(const b of document.querySelectorAll('.tgl')){b.setAttribute('aria-checked',S.hide);b.querySelector('small').textContent=n+'件'}
 }
 function emptyMap(h,p,btn,act){const me=$('#mapEmpty');me.hidden=false;$('#meH').textContent=h;$('#meP').textContent=p;$('#meP').hidden=!p;const b=$('#meBtn');b.hidden=!btn;b.textContent=btn||'';b.dataset.act=act||'';$('#meLogin').hidden=!(act==='days'&&!M.email);img.removeAttribute('src');img.dataset.a='';S.W=0;marks.innerHTML=''}
 function renderMap(){
@@ -212,7 +217,9 @@ img.onload=()=>{S.W=img.naturalWidth;S.H=img.naturalHeight;stage.style.width=S.W
 function mkHtml(c,m,ed){const w=m.w*S.W,h=m.h*S.H;return`<div class="mk ${ed?'none ed':esc(c.status||'none')}${S.sel===c.id&&!ed?' sel':''}" data-id="${esc(c.id)}" style="left:${m.x*S.W}px;top:${m.y*S.H}px;width:${w}px;height:${h}px;--c:${esc(c.color||COLORS[0])};font-size:${Math.max(4,Math.min(w,h)*.75)}px" title="${esc(c.name)}">${ed?'<i data-h="nw"></i><i data-h="se"></i>':''}</div>`}
 function renderMarks(){
  if(!S.W){marks.innerHTML='';return}
- let h='';for(const c of S.circles){if(c.day!==S.day||(S.edit&&S.edit.id===c.id)||!c.mk)continue;h+=mkHtml(c,c.mk,false)}
+ let h='';for(const c of S.circles){if(c.day!==S.day||(S.edit&&S.edit.id===c.id)||!c.mk)continue;
+  // 詳細を開いているサークルは、場所が分かるように閉じるまで残す
+  if(S.hide&&c.status==='got'&&S.sel!==c.id)continue;h+=mkHtml(c,c.mk,false)}
  if(S.edit&&S.draft&&S.edit.day===S.day)h+=mkHtml(S.edit,S.draft,true);
  marks.innerHTML=h;
 }
@@ -226,8 +233,10 @@ function renderList(){
  const sum=daySum(S.day);
  $('#sum').innerHTML=`<span>合計<b>${yen(sum.all)}</b></span><span>確保<b>${yen(sum.got)}</b></span><span>残り<b>${yen(sum.all-sum.got)}</b></span>`;
  const q=S.q.trim().toLowerCase();
- const rows=all.filter(c=>(S.filter==='all'||(S.filter==='nomk'?!c.mk:(c.status||'none')===S.filter))&&(!q||[c.name,c.place,c.title].join(' ').toLowerCase().includes(q))).sort(cmp);
- $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='none'?'':st}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nr"><span class="nm">${esc(c.name)}</span>${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未登録')}${c.price!=null?` · <b class="yen">${yen(c.price)}</b>`:''}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
+ const hit=all.filter(c=>(S.filter==='all'||(S.filter==='nomk'?!c.mk:(c.status||'none')===S.filter))&&(!q||[c.name,c.place,c.title].join(' ').toLowerCase().includes(q)));
+ // 「確保」で絞り込んだときは、確保済みを見たい場合なので隠さない
+ const rows=hit.filter(c=>!S.hide||S.filter==='got'||c.status!=='got').sort(cmp),hid=hit.length-rows.length;
+ $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='none'?'':st}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nr"><span class="nm">${esc(c.name)}</span>${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未登録')}${c.price!=null?` · <b class="yen">${yen(c.price)}</b>`:''}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':hid?`確保済みの${hid}件を非表示にしています`:all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
 }
 // 「品名 1000円 / 品名 各 500円」と書かれたタイトルは、品名と価格に分けて並べる
 function itemsHtml(t){return'<ul class="items">'+t.split(' / ').map(x=>{const m=x.match(/^(.+?)\s+((?:各\s*)?[\d,]+円)$/);return m?`<li><span>${esc(m[1])}</span><b>${esc(m[2])}</b></li>`:`<li><span>${esc(x)}</span></li>`}).join('')+'</ul>'}
@@ -250,7 +259,7 @@ function openDetail(id){if(S.sel!==id)$('#sheet').scrollTop=0;S.sel=id;renderShe
 function closeDetail(){if(!S.sel)return;$('#s-price')?.blur();S.sel=null;$('#sheet').classList.remove('open');renderMarks()}
 
 /* ===== 操作 ===== */
-function setStatus(id,st){const c=circle(id);if(!c)return;const v=(c.status||'none')===st&&st!=='none'?'none':st;patchRec(id,{status:v})}
+function setStatus(id,st){const c=circle(id);if(!c)return;const v=(c.status||'none')===st&&st!=='none'?'none':st;patchRec(id,{status:v});if(S.hide&&v==='got')toast(`「${c.name}」を確保にして非表示にしました`)}
 function startPlace(c){
  closeDetail();S.edit={id:c.id,day:c.day,name:c.name,color:c.color,status:c.status};S.draft=c.mk?{...c.mk}:null;
  if(S.day!==c.day)S.day=c.day;S.view='map';render();placeMsg();$('#placeBar').classList.add('on');
@@ -270,6 +279,7 @@ $('#pOk').onclick=async()=>{
 document.addEventListener('click',e=>{
  const day=e.target.closest('[data-day]');if(day){S.day=day.dataset.day;closeDetail();if(S.edit&&S.edit.day!==S.day)endPlace();remember();render();return}
  const f=e.target.closest('[data-f]');if(f){S.filter=f.dataset.f;renderList();return}
+ if(e.target.closest('.tgl')){S.hide=!S.hide;remember();renderTgl();renderMarks();renderList();return}
  const stb=e.target.closest('[data-st]');
  if(stb){const id=stb.closest('li')?.dataset.id||S.sel;if(id)setStatus(id,stb.dataset.st);return}
  const li=e.target.closest('#list li[data-id]');if(li){const c=circle(li.dataset.id);openDetail(c.id);if(c.mk&&S.W&&matchMedia('(min-width:900px)').matches)focusMk(c.mk);return}
@@ -583,7 +593,7 @@ setInterval(()=>{if(!syncing)showStat()},30000);
 
 /* ===== 起動 ===== */
 (async()=>{
- try{const v=JSON.parse(localStorage.getItem('comitact.view')||'{}');S.day=v.day||null;S.view=v.view||'map'}catch{}
+ try{const v=JSON.parse(localStorage.getItem('comitact.view')||'{}');S.day=v.day||null;S.view=v.view||'map';S.hide=v.hide===true}catch{}
  render();
  try{idb=await openDb()}catch(e){emptyMap('データを保存できません','');return}
  for(const m of await iall('meta'))M[m.k]=m.v;

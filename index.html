@@ -75,6 +75,13 @@ body[data-view=list] #mapPane{display:none}
 #filters{display:flex;gap:6px;flex-wrap:wrap}
 #filters button{flex:1 1 auto;min-height:36px;padding:0 8px;border-radius:18px;border:1px solid var(--line);background:transparent;font-size:13px;white-space:nowrap}
 #filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tgl{display:flex;align-items:center;gap:8px;min-height:40px;padding:0;border:0;background:transparent;font-size:14px;justify-self:start}
+.tgl i{position:relative;flex:none;width:44px;height:26px;border-radius:13px;background:light-dark(#b4b4c0,#4a4a55);transition:background .15s}
+.tgl i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
+.tgl[aria-checked=true] i{background:var(--got)}
+.tgl[aria-checked=true] i::after{transform:translateX(18px)}
+.tgl small{font-size:13px;color:var(--mute)}
+#mapTgl{position:absolute;left:10px;top:10px;min-height:44px;padding:0 12px 0 10px;border-radius:12px;background:color-mix(in srgb,var(--bg) 92%,transparent);box-shadow:0 2px 8px rgb(0 0 0/.15)}
 #list{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
 #list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 #list li.sold .nm{text-decoration:line-through;color:var(--mute)}
@@ -170,11 +177,12 @@ main{grid-template-columns:minmax(0,1fr) 400px}
 body[data-view] #mapPane,body[data-view] #listPane{display:flex}
 nav{display:none}
 #addTop{display:inline-flex;align-items:center}
+#mapTgl{display:none}
 #sheet{left:16px;right:auto;bottom:16px;width:380px;max-height:calc(100dvh - 100px);border-radius:16px;padding:12px 16px 16px}
 #sheet .grab{display:none}
 #toast{bottom:24px}
 }
-@media(prefers-reduced-motion:reduce){#sheet,#toast{transition:none}}
+@media(prefers-reduced-motion:reduce){#sheet,#toast,.tgl i,.tgl i::after{transition:none}}
 </style>
 </head>
 <body data-view="map">
@@ -191,11 +199,12 @@ nav{display:none}
 <div id="vp"><div id="stage"><img id="mapImg" alt="会場マップ"><div id="marks"></div></div></div>
 <div id="key" aria-label="マーカーの状態"><span><b class="mk"></b>未チェック</span><span><b class="mk got"></b>確保</span><span><b class="mk sold"></b>完売</span></div>
 <div id="zoom"><button id="zIn" aria-label="拡大">＋</button><button id="zOut" aria-label="縮小">−</button><button id="zFit" aria-label="全体表示">⤢</button></div>
+<button class="tgl" id="mapTgl" role="switch" aria-checked="false"><i></i><span>確保済みを非表示</span><small></small></button>
 <div id="placeBar"><p id="placeMsg"></p><button class="btn" id="pDel">マーカーを削除</button><button class="btn" id="pCancel">キャンセル</button><button class="btn pri" id="pOk">完了</button></div>
 <div id="mapEmpty" hidden><div><h2 id="meH"></h2><p id="meP"></p><div class="row" style="justify-content:center"><button class="big" id="meBtn"></button><button class="btn" id="meLogin" hidden>Google でログイン</button></div></div></div>
 </section>
 <section id="listPane" aria-label="サークル一覧">
-<div class="lh"><input id="q" type="search" placeholder="サークル名・場所・タイトルで検索" aria-label="検索"><div id="filters"></div><div id="sum" aria-label="この日の価格の合計"></div></div>
+<div class="lh"><input id="q" type="search" placeholder="サークル名・場所・タイトルで検索" aria-label="検索"><div id="filters"></div><button class="tgl" role="switch" aria-checked="false"><i></i><span>確保済みを非表示</span><small></small></button><div id="sum" aria-label="この日の価格の合計"></div></div>
 <ul id="list"></ul>
 </section>
 </main>
