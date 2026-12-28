@@ -104,14 +104,15 @@ body[data-view=list] #mapPane{display:none}
 .stb button.got[aria-pressed=true]{background:var(--got);color:#fff;border-color:var(--got);font-weight:800}
 .stb button.sold[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red);font-weight:800}
 .empty{padding:28px 16px;color:var(--mute);text-align:center}
-nav{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--line);background:var(--bg)}
+nav{position:relative;z-index:6;display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--line);background:var(--bg)}
 nav button{min-height:54px;border:0;background:transparent;font-size:15px;color:var(--mute)}
 nav button[aria-pressed=true]{color:var(--ink);font-weight:800;box-shadow:inset 0 3px 0 var(--y)}
 nav #addBot{color:#141418;background:var(--y);font-weight:800}
-#sheet{position:fixed;left:0;right:0;bottom:0;max-height:62dvh;overflow-y:auto;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -6px 30px rgb(0 0 0/.25);padding:6px 16px 18px;transform:translateY(calc(100% + 40px));visibility:hidden;transition:transform .2s,visibility .2s;z-index:5;scrollbar-width:thin}
+/* 下の「マップ」「リスト」を覆わないよう、その高さ（55px）だけ上に置く */
+#sheet{position:fixed;left:0;right:0;bottom:55px;max-height:50dvh;overflow-y:auto;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -6px 30px rgb(0 0 0/.25);padding:6px 16px 18px;transform:translateY(calc(100% + 40px));visibility:hidden;transition:transform .2s,visibility .2s;z-index:5;scrollbar-width:thin}
 #sheet.open{transform:none;visibility:visible}
 #sheet .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 8px}
-#sheet h2{font-size:19px;line-height:1.35;margin:6px 40px 2px 0;overflow-wrap:anywhere}
+#sheet h2{font-size:19px;line-height:1.35;margin:6px 0 2px;overflow-wrap:anywhere}
 #sheet .meta{color:var(--mute);font-size:14px;margin:0}
 #sheet img{display:block;width:100%;max-height:min(280px,30dvh);object-fit:contain;background:var(--card);border-radius:10px;margin:0}
 .pic{position:relative;display:block;width:100%;padding:0;margin:0 0 12px;border:0;border-radius:10px;background:none;cursor:zoom-in}
@@ -141,7 +142,10 @@ body:has(#sheet.open) #key{visibility:hidden}
 .seg button[aria-pressed=true].none{background:var(--y);color:#141418}
 .seg button[aria-pressed=true].got{background:var(--got);color:#fff}
 .seg button[aria-pressed=true].sold{background:var(--red);color:#fff}
-#sheetX{position:absolute;right:8px;top:8px;width:44px;height:44px;border:0;background:transparent;font-size:22px;color:var(--mute)}
+#sheetX,.dx{width:44px;height:44px;border:0;border-radius:50%;background:var(--card);font-size:20px;color:var(--ink)}
+#sheetX{position:sticky;top:4px;float:right;z-index:2;margin:0 -8px 0 8px}
+.dh{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-16px -18px 0;padding:8px 10px 6px 18px;background:var(--bg)}
+.dx{flex:none}
 dialog{border:0;border-radius:18px;padding:0;width:min(560px,calc(100vw - 20px));max-height:calc(100dvh - 20px);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgb(0 0 0/.35)}
 dialog::backdrop{background:rgb(0 0 0/.45)}
 dialog form,.dlg{padding:16px 18px 18px;display:grid;gap:12px}
@@ -226,6 +230,7 @@ label.f input,label.f select{min-height:44px;border-radius:10px;border:1px solid
 :root[data-paper] .seg button[aria-pressed=true].none{background:#000;color:#fff}
 :root[data-paper] nav button[aria-pressed=true]{background:#000;color:#fff}
 :root[data-paper] nav #addBot{border-left:1.5px solid #000}
+:root[data-paper] #sheetX,:root[data-paper] .dx{border:2px solid #000}
 :root[data-paper] .big,:root[data-paper] .btn{border:1.5px solid #000}
 :root[data-paper] .links .melon{background:#fff;color:#000;border:1.5px solid #000}
 :root[data-paper] .tgl i{background:#fff;border:2px solid #000}
@@ -275,8 +280,8 @@ nav{display:none}
 
 <dialog id="formDlg">
 <form id="form" method="dialog">
-<h2 id="formH">サークルを追加</h2>
-<label class="f">サークル名<input id="f-name" required autocomplete="off"></label>
+<div class="dh"><h2 id="formH">サークルを追加</h2><button type="button" class="dx" id="fCancel" aria-label="閉じる">✕</button></div>
+<label class="f">サークル名<input id="f-name" required autofocus autocomplete="off"></label>
 <div class="cols">
 <label class="f">場所<input id="f-place" placeholder="例：東A-12a" autocomplete="off"></label>
 <label class="f">参加日<select id="f-day"></select></label>
@@ -294,22 +299,22 @@ nav{display:none}
 <div class="row" style="margin:0"><label class="btn fl">画像を選ぶ<input type="file" id="f-img" accept="image/*"></label><label class="ck"><input type="checkbox" id="f-noimg">画像を削除</label></div>
 </div>
 <button type="button" class="btn" id="fReset" style="justify-self:start" hidden>読み込んだ時の内容に戻す</button>
-<div class="acts"><button type="button" class="btn" id="fCancel">キャンセル</button><button type="submit" class="btn" value="save" id="fSave">保存</button><button type="submit" class="btn pri" value="place" id="fPlace">保存して配置</button></div>
+<div class="acts"><button type="submit" class="btn" value="save" id="fSave">保存</button><button type="submit" class="btn pri" value="place" id="fPlace">保存して配置</button></div>
 </form>
 </dialog>
 
 <dialog id="dayDlg">
 <div class="dlg">
-<h2>参加日とマップ</h2>
+<div class="dh"><h2>参加日とマップ</h2><button type="button" class="dx" id="dayClose" aria-label="閉じる">✕</button></div>
 <ul id="dayList"></ul>
 <form id="dayAdd" class="row" style="margin:0;padding:0"><input id="d-new" type="text" placeholder="例：1日目 東" aria-label="新しい参加日の名前" style="flex:1 1 180px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><button class="btn pri">追加</button></form>
 <label class="btn fl" style="justify-self:start">ファイルから読み込む<input type="file" id="importFile" accept=".json,application/json"></label>
 <button class="tgl" data-tg="paper" role="switch" aria-checked="false"><i></i><span>白黒でくっきり表示（電子ペーパー向け）</span></button>
-<div class="acts"><button class="btn" id="logout" style="margin-right:auto">ログアウト</button><button class="btn" id="dayClose">閉じる</button></div>
+<button class="btn" id="logout" style="justify-self:start">ログアウト</button>
 </div>
 </dialog>
 <dialog id="acctDlg"><div class="dlg"><h2>アカウントの切り替え</h2><p id="acctMsg" style="margin:0"></p><div class="acts"><button class="btn" id="acctNo">キャンセル</button><button class="btn pri" id="acctOk">切り替える</button></div></div></dialog>
-<dialog id="undoDlg"><div class="dlg"><h2>変更の履歴</h2><ul id="undoList"></ul><div class="acts"><button class="btn" id="undoClose">閉じる</button></div></div></dialog>
+<dialog id="undoDlg"><div class="dlg"><div class="dh"><h2>変更の履歴</h2><button type="button" class="dx" id="undoClose" aria-label="閉じる">✕</button></div><ul id="undoList"></ul></div></dialog>
 <dialog id="picDlg" aria-label="画像の拡大表示"><div id="picVp"><img id="picImg" alt="" draggable="false"></div><button id="picX" aria-label="閉じる">✕</button></dialog>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>

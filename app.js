@@ -160,11 +160,15 @@ function putTf(){
 }
 function fitS(){const r=vp.getBoundingClientRect();return Math.min(r.width/S.W,r.height/S.H)||1}
 function fit(){if(!S.W)return;const r=vp.getBoundingClientRect();
+ // リストを表示している間は大きさが決まらない。マップを開いたときに合わせる
+ if(!r.width||!r.height){delete S.tfs[S.day];return}
  // スマートフォンでは、上のスイッチと下の凡例に地図が隠れない大きさにする
  const m=!wide.matches&&r.height>300?56:0,s=Math.min(r.width/S.W,(r.height-m*2)/S.H)||1;S.tf={s,x:(r.width-S.W*s)/2,y:(r.height-S.H*s)/2};applyTf()}
 const clampS=s=>Math.max(fitS()*.5,Math.min(s,Math.max(6,fitS()*40)));
 function zoomAt(f,cx,cy){const r=vp.getBoundingClientRect();if(cx==null){cx=r.left+r.width/2;cy=r.top+r.height/2}const s=clampS(S.tf.s*f),px=(cx-r.left-S.tf.x)/S.tf.s,py=(cy-r.top-S.tf.y)/S.tf.s;S.tf={s,x:cx-r.left-px*s,y:cy-r.top-py*s};applyTf()}
-function focusMk(m){if(!S.W||!m)return;const r=vp.getBoundingClientRect();let s=Math.min(r.width/(m.w*S.W*10),r.height/(m.h*S.H*10));s=clampS(Math.max(s,fitS()));const cx=(m.x+m.w/2)*S.W,cy=(m.y+m.h/2)*S.H;S.tf={s,x:r.width/2-cx*s,y:r.height*.38-cy*s};applyTf()}
+// 印を置く高さ。スマートフォンで詳細を開いているときは、パネルに隠れない範囲の中にする
+function mkY(r){const p=$('#sheet');return !wide.matches&&S.sel?Math.max(60,(innerHeight-55-p.offsetHeight-r.top)*.65):r.height*.38}
+function focusMk(m){if(!S.W||!m)return;const r=vp.getBoundingClientRect();let s=Math.min(r.width/(m.w*S.W*10),r.height/(m.h*S.H*10));s=clampS(Math.max(s,fitS()));const cx=(m.x+m.w/2)*S.W,cy=(m.y+m.h/2)*S.H;S.tf={s,x:r.width/2-cx*s,y:mkY(r)-cy*s};applyTf()}
 function toImg(cx,cy){const r=vp.getBoundingClientRect();return{x:(cx-r.left-S.tf.x)/S.tf.s/S.W,y:(cy-r.top-S.tf.y)/S.tf.s/S.H}}
 
 /* ===== 指・マウス操作 ===== */
@@ -333,7 +337,7 @@ function renderSheet(){
  if(html!==sheetHtml){$('#sheetBody').innerHTML=html;sheetHtml=html;if(typing){const n=$('#s-price');n.value=typing.v;n.focus({preventScroll:true});n.setSelectionRange(typing.a,typing.b)}}
  if(!typing)$('#s-price').value=c.price!=null?c.price.toLocaleString('ja-JP'):'';
 }
-function openDetail(id){if(S.sel!==id)$('#sheet').scrollTop=0;S.sel=id;renderSheet();$('#sheet').classList.add('open');renderMarks();const c=circle(id);if(c?.mk&&S.W&&c.day===S.day&&!matchMedia('(min-width:900px)').matches){const r=vp.getBoundingClientRect(),cy=(c.mk.y+c.mk.h/2)*S.H*S.tf.s+S.tf.y,cx=(c.mk.x+c.mk.w/2)*S.W*S.tf.s+S.tf.x;if(cy>r.height*.3){S.tf={...S.tf,y:S.tf.y-(cy-r.height*.2),x:S.tf.x+(r.width/2-cx)};applyTf()}}}
+function openDetail(id){if(S.sel!==id)$('#sheet').scrollTop=0;S.sel=id;renderSheet();$('#sheet').classList.add('open');renderMarks();const c=circle(id);if(c?.mk&&S.W&&S.view==='map'&&c.day===S.day&&!wide.matches){const r=vp.getBoundingClientRect(),cy=(c.mk.y+c.mk.h/2)*S.H*S.tf.s+S.tf.y,cx=(c.mk.x+c.mk.w/2)*S.W*S.tf.s+S.tf.x;if(cy>mkY(r)){S.tf={...S.tf,y:S.tf.y-(cy-mkY(r)),x:S.tf.x+(r.width/2-cx)};applyTf()}}}
 function closeDetail(){if(!S.sel)return;$('#s-price')?.blur();S.sel=null;$('#sheet').classList.remove('open');renderMarks()}
 
 /* ===== 操作 ===== */
@@ -384,8 +388,8 @@ $('#sheetBody').addEventListener('change',e=>{
 });
 $('#sheetBody').addEventListener('keydown',e=>{if(e.target.id==='s-price'&&e.key==='Enter'&&!e.isComposing)e.target.blur()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){if(S.edit)endPlace();else closeDetail()}});
-$('#tMap').onclick=()=>{S.view='map';remember();render();if(S.W&&!S.tfs[S.day])fit()};
-$('#tList').onclick=()=>{S.view='list';remember();render()};
+$('#tMap').onclick=()=>{closeDetail();S.view='map';remember();render();if(S.W&&!S.tfs[S.day])fit()};
+$('#tList').onclick=()=>{closeDetail();S.view='list';remember();render()};
 $('#q').addEventListener('input',e=>{S.q=e.target.value;renderList()});
 
 /* ===== 画像の拡大表示 ===== */
