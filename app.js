@@ -281,7 +281,7 @@ function drawTips(){
  for(const p of tgt){
   const c=p.c,st=c.status||'none',sel=S.sel===c.id;if(p.pin)front+=pinHtml(c,p,st);
   // 「東1 ア04ab」のホール名はマップで分かるので省く
-  const pl=(c.place||'').trim().split(/\s+/).slice(-1)[0],H=pl?38:24;
+  const ps=peerSt(c.id),pl=((c.place||'').trim().split(/\s+/).slice(-1)[0]+(ps?' 友'+(ps==='got'?'✓':'✕'):'')).trim(),H=pl?38:24;
   const w=Math.ceil(Math.min(140,Math.max(tipW(pl,'bold 14px'),tipW(c.name,'600 12px'))))+20,g=8;
   const up=p.y-p.ry-g-H,dn=p.y+p.ry+g;
   const at=[['a',p.x-w/2,up],['b',p.x-w/2,dn],['a',p.x-16,up],['a',p.x-w+16,up],['b',p.x-16,dn],['b',p.x-w+16,dn],['r',p.x+p.rx+g,p.y-H/2],['l',p.x-p.rx-g-w,p.y-H/2]]
@@ -318,7 +318,7 @@ function renderList(){
  const hit=all.filter(c=>(S.filter==='all'||(S.filter==='nomk'?!c.mk:(c.status||'none')===S.filter))&&(!q||[c.name,c.place,c.title].join(' ').toLowerCase().includes(q)));
  // 「確保」で絞り込んだときは、確保済みを見たい場合なので隠さない
  const rows=hit.filter(c=>!S.hide||S.filter==='got'||c.status!=='got').sort(cmp),hid=hit.length-rows.length;
- $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='none'?'':st}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nr"><span class="nm">${esc(c.name)}</span>${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}</span><span class="sub">${esc(c.place||'場所未登録')}${c.price!=null?` · <b class="yen">${yen(c.price)}</b>`:''}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':hid?`確保済みの${hid}件を非表示にしています`:all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
+ $('#list').innerHTML=rows.length?rows.map(c=>{const st=c.status||'none';return`<li data-id="${esc(c.id)}" class="${st}"><span class="sw ${st==='none'?'':st}" style="--c:${esc(c.color||COLORS[0])}"></span><div><span class="nr"><span class="nm">${esc(c.name)}</span>${c.melon?'<span class="tag">メロン</span>':''}${c.mk?'':'<span class="tag np">未配置</span>'}${peerTag(c)}</span><span class="sub">${esc(c.place||'場所未登録')}${c.price!=null?` · <b class="yen">${yen(c.price)}</b>`:''}${c.title?' · '+esc(c.title):''}</span></div><div class="stb"><button class="got" data-st="got" aria-pressed="${st==='got'}">確保</button><button class="sold" data-st="sold" aria-pressed="${st==='sold'}">完売</button></div></li>`}).join(''):`<li class="empty" style="display:block;cursor:default">${!S.loaded?'読み込み中…':!S.day?'参加日がありません':hid?`確保済みの${hid}件を非表示にしています`:all.length?'該当するサークルはありません':'サークルがありません'}</li>`;
 }
 // 「品名 1000円 / 品名 各 500円」と書かれたタイトルは、品名と価格に分けて並べる
 function itemsHtml(t){return'<ul class="items">'+t.split(' / ').map(x=>{const m=x.match(/^(.+?)\s+((?:各\s*)?[\d,]+円)$/);return m?`<li><span>${esc(m[1])}</span><b>${esc(m[2])}</b></li>`:`<li><span>${esc(x)}</span></li>`}).join('')+'</ul>'}
@@ -326,7 +326,7 @@ let sheetHtml='';
 function renderSheet(){
  const c=circle(S.sel);if(!c){closeDetail();return}
  const st=c.status||'none',mu=safe(c.melonUrl),xu=safe(c.xUrl),day=S.days.find(d=>d.id===c.day),iu=imgURL(c.img);
- const html=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未登録')} · ${esc(day?.name||'')}${c.melon&&!mu?'<span class="tag">メロン委託あり</span>':''}</p>${c.title?itemsHtml(c.title):''}
+ const html=`<h2>${esc(c.name)}</h2><p class="meta">${esc(c.place||'場所未登録')} · ${esc(day?.name||'')}${c.melon&&!mu?'<span class="tag">メロン委託あり</span>':''}${peerTag(c)}</p>${c.title?itemsHtml(c.title):''}
  <label class="price"><span>価格</span><input id="s-price" data-id="${esc(c.id)}" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="未入力"><span>円</span></label>
  <div class="seg">${['none','got','sold'].map(k=>`<button class="${k}" data-st="${k}" aria-pressed="${st===k}">${ST[k]}</button>`).join('')}</div>
  ${iu?`<button class="pic" data-act="pic" aria-label="画像を大きく表示"><img src="${esc(iu)}" alt="${esc(c.name)}の画像"></button>`:c.img?'<p class="meta">画像を同期しています…</p>':''}
@@ -478,7 +478,7 @@ $('#addTop').onclick=$('#addBot').onclick=()=>openForm(null);
 
 /* ===== 参加日 ===== */
 const dd=$('#dayDlg');
-function openDays(){renderDayList();dd.showModal()}
+function openDays(){renderDayList();renderPair();dd.showModal()}
 function renderDayList(){
  $('#dayList').innerHTML=S.days.map(d=>{const n=S.circles.filter(c=>c.day===d.id).length;return`<li data-d="${esc(d.id)}"><div class="r"><input type="text" value="${esc(d.name||'')}" aria-label="参加日の名前" data-rename></div><div class="r"><label class="btn fl">${d.map?'マップを変更':'マップ画像を選ぶ'}<input type="file" accept="image/*" data-map></label><span style="color:var(--mute);font-size:14px">${n}件 · 合計 ${yen(daySum(d.id).all)}</span><button class="btn warn" data-deld style="margin-left:auto">削除</button></div></li>`}).join('')||'<li class="empty" style="border:0">参加日がありません</li>';
 }
@@ -556,8 +556,12 @@ $('#importFile').onchange=async e=>{
 /* ===== 共有リンク ===== */
 // #share=ID.鍵 で開くと、share/ID.bin（AES-GCM で暗号化した「ファイルから読み込む」と同じ形式）を読み込む。
 // 鍵は # より後ろにあるので、サーバーには送られない。一度読み込んだ端末では、もう読み込まない。
+// #pair=ID.鍵 は自分用で、データは読み込まずに状況の共有だけを始める。
 async function openShare(){
- const m=/^#share=([\w-]{1,40})\.([\w-]{43})$/.exec(location.hash);if(!m||M['share_'+m[1]])return;
+ const m=/^#(share|pair)=([\w-]{1,40})\.([\w-]{43})$/.exec(location.hash);if(!m)return;
+ await pairStart(m[2],m[3],m[1]==='pair');
+ if(m[1]==='pair')return toast('友人との状況の共有を始めました');
+ m.splice(1,1);if(M['share_'+m[1]])return;
  toast('共有されたデータを読み込み中…');
  try{
   const r=await fetch('share/'+m[1]+'.bin');if(!r.ok)throw new Error('共有データが見つかりません');
@@ -569,6 +573,84 @@ async function openShare(){
  }catch(err){toast('読み込めませんでした：'+(navigator.onLine?err?.message||err:'通信できる場所で開き直してください'))}
 }
 addEventListener('hashchange',()=>{if(S.loaded)openShare()});
+
+/* ===== 確保・完売の状況を友人と共有 ===== */
+// 公開の MQTT サーバーを中継に使う。1台が止まっていても届くよう、2台に同じ内容を送る。
+// 送るのは、ファイルや共有リンクから登録したサークルの ID と確保・完売だけ。リンクの鍵から作った鍵で暗号化する。
+// 自分のチェックは変えず、相手の状況は M.peers に分けて持つ。M.pair：{id,topic,key,sid}
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const enc=new TextEncoder(),dec=new TextDecoder();
+let links=[],pairT=null,pairKey=null;
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha=t=>crypto.subtle.digest('SHA-256',enc.encode(t));
+function peerSt(id){let r='';for(const p of Object.values(M.peers||{})){if(p.s.includes(id))return'sold';if(p.g.includes(id))r='got'}return M.pair?r:''}
+function peerTag(c){const p=peerSt(c.id);return p?`<span class="tag peer">友人：${ST[p]}</span>`:''}
+function mySnap(){const g=[],s=[];let t=0;for(const r of R.values())if(r.kind==='circle'){t=Math.max(t,r.u||0);if(r.del||!r.src)continue;if(r.status==='got')g.push(r.id);if(r.status==='sold')s.push(r.id)}return{t,g,s}}
+async function pairStart(id,key,own){
+ if(M.pair?.id!==id||!!own!==(M.pair.sid==='a')){pairClose();await setMeta('peers',{});
+  await setMeta('pair',{id,topic:'comitact/'+hex(await sha(key+'|topic')).slice(0,32),key:hex(await sha(key+'|msg')),sid:own?'a':uid('f')})}
+ await pairOpen();render();
+}
+async function pairOpen(){
+ if(!M.pair)return;
+ pairKey=await crypto.subtle.importKey('raw',Uint8Array.from(M.pair.key.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['encrypt','decrypt']);
+ if(!links.length)links=RELAYS.map(u=>({u,ws:null}));
+ pairCheck();
+}
+function pairClose(){for(const l of links){const w=l.ws;l.ws=null;w?.close()}links=[]}
+function pairCheck(){
+ if(!M.pair||!navigator.onLine||document.visibilityState!=='visible')return;
+ for(const l of links){
+  if(l.ws&&Date.now()-l.seen>75000){const w=l.ws;l.ws=null;w.close()}
+  if(!l.ws)relay(l);else if(l.up&&Date.now()-l.seen>25000)l.ws.send(new Uint8Array([0xc0,0]));
+ }
+}
+const mstr=s=>{const b=enc.encode(s);return[b.length>>8,b.length&255,...b]};
+function mpkt(h,body){const n=[];let x=body.length;do{let d=x%128;x=x>>7;n.push(x?d|128:d)}while(x);return new Uint8Array([h,...n,...body])}
+function relay(l){
+ let w;try{w=new WebSocket(l.u,'mqtt')}catch{return}
+ let buf=new Uint8Array(0),chain=Promise.resolve();const P0=M.pair;
+ Object.assign(l,{ws:w,up:false,ok:0,wait:0,mine:0,seen:Date.now()});w.binaryType='arraybuffer';
+ w.onopen=()=>w.send(mpkt(0x10,[...mstr('MQTT'),4,2,0,60,...mstr(uid('cmt'))]));
+ w.onclose=w.onerror=()=>{if(l.ws===w){l.ws=null;l.up=false;renderPair()}};
+ w.onmessage=e=>{
+  if(l.ws!==w)return;l.seen=Date.now();const a=new Uint8Array(e.data),n=new Uint8Array(buf.length+a.length);n.set(buf);n.set(a,buf.length);buf=n;
+  for(;;){
+   let i=1,len=0,k=0,c;do{if(i>=buf.length)return;c=buf[i++];len+=(c&127)<<k;k+=7}while(c&128&&k<28);
+   if(buf.length<i+len)return;const h=buf[0],p=buf.slice(i,i+len);buf=buf.slice(i+len);
+   if(h>>4===2){if(p[1]){w.close();return}w.send(mpkt(0x82,[0,1,...mstr(P0.topic+'/+'),0]))}
+   else if(h>>4===9){l.up=true;renderPair();setTimeout(()=>{if(l.ws===w)pairSend(l)},1500)}
+   else if(h>>4===4){l.ok=l.wait;renderPair()}
+   else if(h>>4===3){const tl=p[0]<<8|p[1],sid=dec.decode(p.slice(2,2+tl)).split('/').pop(),d=p.slice(2+tl+(h&6?2:0));chain=chain.then(()=>pairGot(l,sid,d)).catch(()=>{})}
+  }
+ };
+}
+async function pairSend(l){
+ const w=l.ws,s=mySnap();if(!l.up||!w||s.t<=l.wait||s.t<l.mine)return;l.wait=s.t;
+ const iv=crypto.getRandomValues(new Uint8Array(12)),b=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},pairKey,enc.encode(JSON.stringify(s))));
+ if(l.ws===w&&w.readyState===1)w.send(mpkt(0x33,[...mstr(M.pair.topic+'/'+M.pair.sid),0,7,...iv,...b]));
+}
+function pairPush(){if(!M.pair)return;clearTimeout(pairT);pairT=setTimeout(()=>{pairCheck();for(const l of links)pairSend(l)},800)}
+async function pairGot(l,sid,b){
+ if(!M.pair||b.length<29||!/^\w{1,40}$/.test(sid))return;
+ const d=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},pairKey,b.slice(12))));
+ const ids=v=>(Array.isArray(v)?v:[]).filter(x=>typeof x==='string').slice(0,2000),n={t:+d.t||0,g:ids(d.g),s:ids(d.s)};
+ if(sid===M.pair.sid){l.mine=n.t;return}
+ const o=M.peers?.[sid];if(o&&o.t>=n.t)return;
+ const st=(p,id)=>p.s.includes(id)?'sold':p.g.includes(id)?'got':'none';
+ const ch=o?[...new Set([...o.g,...o.s,...n.g,...n.s])].filter(id=>st(o,id)!==st(n,id)&&circle(id)):[];
+ await setMeta('peers',{...(M.peers||{}),[sid]:n});render();renderPair();
+ if(ch.length)toast(ch.length===1?`友人が「${circle(ch[0]).name}」を${ST[st(n,ch[0])]}にしました`:`友人が ${ch.length}件の状況を変えました`);
+}
+function renderPair(){
+ $('#pairBox').hidden=!M.pair;if(!M.pair)return;const t=mySnap().t;
+ $('#pairMsg').textContent=!links.some(l=>l.up)?'接続していません。通信が戻ると自動でつなぎます。':!links.some(l=>l.up&&(l.ok>=t||l.mine>=t))?'送信中です。':Object.keys(M.peers||{}).length?'接続しています。友人の状況を受け取りました。':'接続しています。友人がリンクを開くのを待っています。';
+}
+$('#pairStop').onclick=async()=>{
+ for(const l of links)if(l.up&&l.ws?.readyState===1)l.ws.send(mpkt(0x31,mstr(M.pair.topic+'/'+M.pair.sid)));
+ pairClose();await setMeta('pair',null);await setMeta('peers',null);history.replaceState(null,'',location.pathname);renderPair();render();toast('状況の共有を止めました');
+};
+setInterval(pairCheck,10000);addEventListener('online',pairCheck);document.addEventListener('visibilitychange',pairCheck);
 
 /* ===== Google ドライブ同期 ===== */
 let tok=null,tc=null,syncing=false,busyAt=0,busyShow=false,again=false,qt=null;
@@ -629,7 +711,7 @@ const q=s=>encodeURIComponent(s);
 async function findFile(qs){const r=await api('files?q='+q(qs+' and trashed=false')+'&fields=files(id)&spaces=drive');return r.files[0]?.id||null}
 async function upload(name,blob,parents){const f=new FormData();f.append('metadata',new Blob([JSON.stringify({name,parents})],{type:'application/json'}));f.append('file',blob);return(await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',body:f})).id}
 // M.dirty は、まだドライブへ送っていない変更の数。アプリを閉じても残す
-function queueSync(){setMeta('dirty',(M.dirty||0)+1);showStat();clearTimeout(qt);if(M.email)qt=setTimeout(()=>sync(false),2500)}
+function queueSync(){pairPush();setMeta('dirty',(M.dirty||0)+1);showStat();clearTimeout(qt);if(M.email)qt=setTimeout(()=>sync(false),2500)}
 async function sync(manual){
  if(!M.email&&!manual)return;
  if(syncing){again=true;return}
@@ -688,11 +770,11 @@ async function syncOnce(){
  // 同期している間に加えた変更は、次の同期まで「未送信」のまま残す
  if(M.dirty===sent)await setMeta('dirty',0);
  await setMeta('lastSync',Date.now());
- if(pulled){derive();render()}
+ if(pulled){derive();render();pairPush()}
 }
 const ad=$('#acctDlg');
 function confirmSwitch(a,b){return new Promise(res=>{$('#acctMsg').textContent=`この端末には ${a} のデータがあります。${b} に切り替えると、この端末のデータを消して ${b} のデータを読み込みます。${a} のドライブのデータは残ります。`;ad.showModal();$('#acctOk').onclick=()=>{ad.close();res(true)};$('#acctNo').onclick=()=>{ad.close();res(false)}})}
-async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');for(const k of['folderId','fileId','lastSync','undo'])await setMeta(k,null);undoBtnState();URLS.clear();S.tfs={};derive();render()}
+async function resetLocal(){R.clear();await iclear('recs');await iclear('imgs');pairClose();for(const k of['folderId','fileId','lastSync','undo','pair','peers'])await setMeta(k,null);undoBtnState();URLS.clear();S.tfs={};derive();render()}
 $('#logout').onclick=async()=>{dd.close();if(tok&&window.google?.accounts?.oauth2)google.accounts.oauth2.revoke(tok.t,()=>{});tok=null;saveTok();showStat();toast('ログアウトしました')};
 addEventListener('online',()=>{showStat();loadGis().then(initTc).catch(()=>{});sync(false)});
 addEventListener('offline',showStat);
@@ -709,7 +791,7 @@ setInterval(()=>{if(!syncing)showStat()},30000);
  for(const r of await iall('recs'))R.set(r.id,r);
  derive();if(M.dirty==null&&M.lastSync)M.dirty=[...R.values()].some(r=>r.u>M.lastSync)?1:0;S.loaded=true;render();undoBtnState();showStat();
  navigator.storage?.persist?.().catch(()=>{});
- openShare();
+ pairOpen().catch(()=>{});openShare();
  if(M.email&&navigator.onLine){loadGis().then(initTc).catch(()=>{});sync(false)}
  else if(navigator.onLine)loadGis().then(initTc).catch(()=>{});
  if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){

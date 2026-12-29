@@ -101,6 +101,7 @@ body[data-view=list] #mapPane{display:none}
 .nr .tag{flex:none}
 .sub{font-size:13px;color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tag{display:inline-block;font-size:12px;padding:0 6px;border-radius:4px;background:#6acaa7;color:#06301f;margin-left:6px;vertical-align:1px;font-weight:700}
+.tag.peer{background:#ffd54a;color:#2b2100}
 .tag.np{background:var(--card);color:var(--mute)}
 .stb{display:flex;gap:4px}
 .stb button{min-height:40px;min-width:48px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:transparent;font-size:14px}
@@ -315,6 +316,7 @@ nav{display:none}
 <form id="dayAdd" class="row" style="margin:0;padding:0"><input id="d-new" type="text" placeholder="例：1日目 東" aria-label="新しい参加日の名前" style="flex:1 1 180px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px"><button class="btn pri">追加</button></form>
 <label class="btn fl" style="justify-self:start">ファイルから読み込む<input type="file" id="importFile" accept=".json,application/json"></label>
 <button class="tgl" data-tg="paper" role="switch" aria-checked="false"><i></i><span>白黒でくっきり表示（電子ペーパー向け）</span></button>
+<div id="pairBox" hidden><h3>友人との状況の共有</h3><p id="pairMsg" style="margin:0 0 8px;font-size:14px"></p><button class="btn" id="pairStop">状況の共有を止める</button></div>
 <button class="btn" id="logout" style="justify-self:start">ログアウト</button>
 </div>
 </dialog>
