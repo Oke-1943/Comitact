@@ -517,6 +517,7 @@ function cleanRec(r,kind,dayIds,imgIds){
  if(!dayIds.has(r.day))throw new Error('参加日のないサークルがあります');
  const o={day:r.day,melon:!!r.melon,color:COLORS.includes(r.color)?r.color:COLORS[0],mk:cleanMk(r.mk),img:pic(r.img)};
  for(const k of STR)o[k]=String(r[k]??'');
+ if(Number.isInteger(r.price)&&r.price>=0&&r.price<=9999999)o.price=r.price;
  return o;
 }
 function mergeRec(id,kind,v,n){
@@ -551,6 +552,23 @@ $('#importFile').onchange=async e=>{
  try{const{add,upd}=await importFile(f);renderDayList();toast(add||upd?`サークルを ${add}件追加、${upd}件更新しました`:'新しい内容はありませんでした')}
  catch(err){toast('読み込めませんでした：'+(err?.message||err))}
 };
+
+/* ===== 共有リンク ===== */
+// #share=ID.鍵 で開くと、share/ID.bin（AES-GCM で暗号化した「ファイルから読み込む」と同じ形式）を読み込む。
+// 鍵は # より後ろにあるので、サーバーには送られない。一度読み込んだ端末では、もう読み込まない。
+async function openShare(){
+ const m=/^#share=([\w-]{1,40})\.([\w-]{43})$/.exec(location.hash);if(!m||M['share_'+m[1]])return;
+ toast('共有されたデータを読み込み中…');
+ try{
+  const r=await fetch('share/'+m[1]+'.bin');if(!r.ok)throw new Error('共有データが見つかりません');
+  const b=new Uint8Array(await r.arrayBuffer()),raw=Uint8Array.from(atob(m[2].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},key,b.subarray(12)).catch(()=>{throw new Error('リンクが途中で切れています')});
+  const{add,upd}=await importFile(new Blob([d]));await setMeta('share_'+m[1],1);
+  toast(add||upd?`サークルを ${add}件追加、${upd}件更新しました`:'新しい内容はありませんでした');
+ }catch(err){toast('読み込めませんでした：'+(navigator.onLine?err?.message||err:'通信できる場所で開き直してください'))}
+}
+addEventListener('hashchange',()=>{if(S.loaded)openShare()});
 
 /* ===== Google ドライブ同期 ===== */
 let tok=null,tc=null,syncing=false,busyAt=0,busyShow=false,again=false,qt=null;
@@ -691,6 +709,7 @@ setInterval(()=>{if(!syncing)showStat()},30000);
  for(const r of await iall('recs'))R.set(r.id,r);
  derive();if(M.dirty==null&&M.lastSync)M.dirty=[...R.values()].some(r=>r.u>M.lastSync)?1:0;S.loaded=true;render();undoBtnState();showStat();
  navigator.storage?.persist?.().catch(()=>{});
+ openShare();
  if(M.email&&navigator.onLine){loadGis().then(initTc).catch(()=>{});sync(false)}
  else if(navigator.onLine)loadGis().then(initTc).catch(()=>{});
  if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){

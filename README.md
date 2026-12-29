@@ -209,6 +209,12 @@ https://oke-1943.github.io/Comitact/
 - 承認済みの JavaScript 生成元は `https://oke-1943.github.io`、スコープは `drive.file` です
 - GitHub Pages で `main` ブランチのルートから公開しています
 
+### 共有リンク
+
+`https://oke-1943.github.io/Comitact/#share=ID.鍵` で開くと、`share/ID.bin` のデータが入った状態になります。ログインは要らず、開いた人の編集はその人の端末だけに保存されます。
+
+`share/ID.bin` は、下の形式の JSON を AES-256-GCM で暗号化したものです（先頭 12 バイトが IV）。鍵はリンクだけに含め、リポジトリには置きません。
+
 ### 読み込むファイルの形式
 
 JSON です。画像は data URL で入れます。`mk` は、マップ画像の幅と高さを 1 としたマーカーの位置と大きさです。
@@ -217,7 +223,7 @@ JSON です。画像は data URL で入れます。`mk` は、マップ画像の
 {
   "comitact": 1,
   "days": [{"id": "d1", "name": "1日目", "map": "map1"}],
-  "circles": [{"id": "c1", "day": "d1", "name": "サークル名", "place": "東1 ア01a", "title": "", "melon": false, "melonUrl": "", "xUrl": "", "color": "#ffe600", "mk": {"x": 0.1, "y": 0.2, "w": 0.01, "h": 0.01}, "img": null}],
+  "circles": [{"id": "c1", "day": "d1", "name": "サークル名", "place": "東1 ア01a", "title": "", "price": 1000, "melon": false, "melonUrl": "", "xUrl": "", "color": "#ffe600", "mk": {"x": 0.1, "y": 0.2, "w": 0.01, "h": 0.01}, "img": null}],
   "images": {"map1": "data:image/png;base64,..."}
 }
 ```
